@@ -10,6 +10,7 @@ class Settings(BaseSettings):
 
     ollama_base_url: str = "http://localhost:11434"
     embedding_model: str = "nomic-embed-text"
+    chat_model: str = "ollama/llama3.2"
 
 
 settings = Settings()

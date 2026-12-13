@@ -15,3 +15,6 @@ class NoTextLayerError(StudyAssistantError):
 
 class EmbeddingError(StudyAssistantError):
     """Ollama unreachable, model missing, or bad response."""
+
+class LLMError(StudyAssistantError):
+    """Model call failed: bad key, rate limit, no connection."""
