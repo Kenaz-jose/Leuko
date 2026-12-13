@@ -1,3 +1,4 @@
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +14,7 @@ class Settings(BaseSettings):
     chat_model: str = "ollama/llama3.2"
     llm_timeout: int = 600
     disable_thinking: bool = True
+    vault_dir: Path = Path.home() / "StudyVault"
 
 
 settings = Settings()

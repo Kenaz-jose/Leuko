@@ -1,6 +1,38 @@
-from fastapi import FastAPI
+from __future__ import annotations
 
-app = FastAPI(title="Study Assistant")
+import threading
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.api import books, study
+from app.core.errors import EmbeddingError, LLMError, StudyAssistantError
+from app.ingest.pipeline import resume_unfinished
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    threading.Thread(target=resume_unfinished, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Study Assistant", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],   # the Vite dev server
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.include_router(books.router)
+app.include_router(study.router)
+
+
+@app.exception_handler(StudyAssistantError)
+async def study_assistant_error(_: Request, exc: StudyAssistantError):
+    status = 502 if isinstance(exc, (LLMError, EmbeddingError)) else 422
+    return JSONResponse(status_code=status, content={"error": type(exc).__name__, "message": str(exc)})
 
 
 @app.get("/health")

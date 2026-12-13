@@ -13,12 +13,16 @@ from app.ingest.parser import parse_pdf
 TABLE = "chunks"
 
 
-def build_index(chunks: list[Chunk], index_dir: Path) -> int:
+def build_index(chunks: list[Chunk], index_dir: Path, on_progress=None) -> int:
+    index_dir.mkdir(parents=True, exist_ok=True)
+
     def progress(done: int, total: int) -> None:
-        print(f"\rembedding {done}/{total}", end="", flush=True)
+        if on_progress:
+            on_progress(done, total)
+        else:
+            print(f"\rembedding {done}/{total}", end="", flush=True)
 
     vectors = embed_documents([c.text for c in chunks], on_progress=progress)
-    print()
     rows = [
         {
             "chunk_id": c.chunk_id,
