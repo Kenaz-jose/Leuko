@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import re
+import sys
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from app.index.vector_store import get_page_chunks, search
+from app.llm.client import complete
+
+NOT_COVERED = "The retrieved pages do not cover this question."
+PROMPT = (Path(__file__).resolve().parent.parent / "prompts" / "doubt.txt").read_text(
+    encoding="utf-8"
+)
+
+
+@dataclass
+class Source:
+    number: int
+    pdf_page: int
+    printed_page: str
+    text: str
+    is_current_page: bool
+    verified: bool
+    quote: str = ""
+
+
+@dataclass
+class DoubtAnswer:
+    question: str
+    answer: str
+    covered: bool
+    current_pdf_page: int | None
+    sources: list[Source]          # only the excerpts the answer actually cited
+    verified: bool = False
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def _label(hit: dict) -> str:
+    return hit["printed_page"] or f"pdf {hit['pdf_page']}"
+
+def _norm(s: str) -> str:
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def _split_evidence(answer: str) -> tuple[str, dict[int, list[str]]]:
+    body, _, tail = answer.partition("Evidence:")
+    quotes: dict[int, list[str]] = {}
+    for line in tail.splitlines():
+        m = re.match(r"""\s*\[(\d+)\]\s*["“'](.+?)["”']\s*$""", line)
+        if m:
+            quotes.setdefault(int(m.group(1)), []).append(m.group(2))
+    return body.strip(), quotes
+
+def _locate(quote: str, pool: list) -> set[int]:
+    """Numbers of the excerpts whose text actually contains the quote."""
+    q = _norm(quote)
+    return {i for i, (h, _) in enumerate(pool, 1) if q and q in _norm(h["text"])}
+
+def answer_doubt(
+    index_dir: Path,
+    question: str,
+    current_pdf_page: int | None = None,
+    k: int = 5,
+) -> DoubtAnswer:
+    pool: list[tuple[dict, bool]] = []
+    seen: set[str] = set()
+
+    # 1. the page the student is looking at comes first
+    if current_pdf_page is not None:
+        for hit in get_page_chunks(index_dir, current_pdf_page):
+            seen.add(hit["chunk_id"])
+            pool.append((hit, True))
+
+    # 2. then the best matches from the rest of the book
+    for hit in search(index_dir, question, k=k):
+        if hit["chunk_id"] not in seen:
+            seen.add(hit["chunk_id"])
+            pool.append((hit, False))
+
+    context = "\n\n".join(
+        f"[{i}] (p. {_label(h)}{', current page' if cur else ''}) {h['text']}"
+        for i, (h, cur) in enumerate(pool, 1)
+    )
+    answer = complete(
+        [
+            {"role": "system", "content": PROMPT},
+            {"role": "user", "content": f"Excerpts:\n{context}\n\nQuestion: {question}"},
+        ]
+    ).strip()
+
+    if answer.startswith(NOT_COVERED):
+        return DoubtAnswer(question, NOT_COVERED, False, current_pdf_page, [])
+
+    body, quotes = _split_evidence(answer)
+
+    # The quote is the evidence, the number is just a label. Trust the quote.
+    remap: dict[int, int] = {}
+    verified_nums: set[int] = set()
+    for n, qs in quotes.items():
+        found = set().union(*(_locate(q, pool) for q in qs))
+        if not found:
+            continue                     # quote is not in any excerpt: stays unverified
+        verified_nums |= found
+        if n not in found:
+            remap[n] = min(found)        # model named the wrong excerpt, fix the label
+
+    quote_for: dict[int, str] = {}
+    for qs in quotes.values():
+        for q in qs:
+            for i in _locate(q, pool):
+                quote_for.setdefault(i, q)
+
+    body = re.sub(
+        r"\[(\d+)\]",
+        lambda m: f"[{remap.get(int(m.group(1)), int(m.group(1)))}]",
+        body,
+    )
+    cited = sorted(
+        n for n in ({int(x) for x in re.findall(r"\[(\d+)\]", body)} | verified_nums)
+        if 1 <= n <= len(pool)
+    )
+
+    sources = []
+    for i in cited:
+        hit, is_current = pool[i - 1]
+        sources.append(
+            Source(
+                number=i,
+                pdf_page=hit["pdf_page"],
+                printed_page=hit["printed_page"],
+                text=hit["text"],
+                is_current_page=is_current,
+                verified=i in verified_nums,
+                quote=quote_for.get(i, ""),
+            )
+        )
+    return DoubtAnswer(
+        question, body, True, current_pdf_page, sources,
+        verified=any(s.verified for s in sources),
+    )
+
+
+if __name__ == "__main__":
+    # python -m app.agents.doubt <index_dir> "<question>" [current_pdf_page]
+    page = int(sys.argv[3]) if len(sys.argv) > 3 else None
+    result = answer_doubt(Path(sys.argv[1]), sys.argv[2], page)
+    print(result.answer)
+    if not result.covered:
+        sys.exit(0)
+    print("\nSources:")
+    if not result.sources:
+        print("  (the answer cited no excerpts, treat it with suspicion)")
+    for s in result.sources:
+        where = "current page" if s.is_current_page else "elsewhere in the book"
+        mark = "✓ verified" if s.verified else "✗ NOT verified"
+        print(f"  [{s.number}] p. {s.printed_page or 'pdf ' + str(s.pdf_page)} ({where}, {mark}): {s.text[:120]}...")
+        if s.quote:
+            print(f"      Evidence: {s.quote}")

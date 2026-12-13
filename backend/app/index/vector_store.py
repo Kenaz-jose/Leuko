@@ -39,6 +39,11 @@ def search(index_dir: Path, question: str, k: int = 5) -> list[dict]:
     table = lancedb.connect(str(index_dir)).open_table(TABLE)
     return table.search(embed_query(question)).limit(k).to_list()
 
+def get_page_chunks(index_dir: Path, pdf_page: int) -> list[dict]:
+    """All chunks of one PDF page, in reading order."""
+    table = lancedb.connect(str(index_dir)).open_table(TABLE)
+    rows = table.search().where(f"pdf_page = {int(pdf_page)}").limit(50).to_list()
+    return sorted(rows, key=lambda r: r["chunk_id"])
 
 if __name__ == "__main__":
     # python -m app.index.vector_store build <pdf> <index_dir>
