@@ -8,6 +8,7 @@ from pathlib import Path
 
 from app.index.vector_store import get_page_chunks
 from app.llm.client import complete
+from app.ingest.outline import headings_for_page, load_outline
 
 PROMPT = (Path(__file__).resolve().parent.parent / "prompts" / "reader.txt").read_text(
     encoding="utf-8"
@@ -56,7 +57,10 @@ def _unchecked_numbers(explanation: str, page_text: str) -> list[str]:
     return sorted({n for n in _DECIMAL.findall(explanation) if n not in on_page})
 
 
-def explain_page(index_dir: Path, pdf_page: int, state: dict | None = None) -> PageExplanation | None:
+def explain_page(
+    index_dir: Path, pdf_page: int, state: dict | None = None, headings: list[str] | None = None
+) -> PageExplanation | None:
+    
     chunks = get_page_chunks(index_dir, pdf_page)
     if not chunks:                             # blank, figure-only or scanned page
         return None
@@ -66,7 +70,8 @@ def explain_page(index_dir: Path, pdf_page: int, state: dict | None = None) -> P
             {"role": "system", "content": PROMPT},
             {
                 "role": "user",
-                "content": f"Notes on recent pages:\n{_notes(state or {})}\n\n"
+                "content": f"Location in the book: {' > '.join(headings or []) or 'unknown'}\n\n"
+                f"Notes on recent pages:\n{_notes(state or {})}\n\n"
                 f"Current page text (pdf page {pdf_page}):\n{page_text}",
             },
         ]
@@ -101,7 +106,9 @@ if __name__ == "__main__":
     if "--fresh" in sys.argv:
         state = {}
 
-    result = explain_page(index_dir, page, state)
+    outline = load_outline(index_dir)
+    headings = headings_for_page(outline, page) if outline else []
+    result = explain_page(index_dir, page, state, headings)
     if result is None:
         sys.exit(f"pdf page {page} has no extractable text.")
     state_file.write_text(json.dumps(update_state(state, result), indent=2, ensure_ascii=False))
