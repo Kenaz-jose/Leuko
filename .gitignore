@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.egg-info/
+.env
+.dev_index/
+backend/tests/fixtures/*.pdf
