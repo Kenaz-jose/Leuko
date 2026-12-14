@@ -82,3 +82,32 @@ export const askDoubt = (bookId: string, question: string, pdfPage: number) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question, pdf_page: pdfPage }),
   })
+
+export interface SettingsInfo {
+  provider: string
+  model: string
+  ollama_base_url: string
+  providers: string[]
+  keys: Record<string, 'keychain' | 'file' | null>
+}
+
+const jsonBody = (body: unknown): RequestInit => ({
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+export const getSettings = () => request<SettingsInfo>('/settings')
+
+export const saveSettings = (provider: string, model: string, ollama_base_url: string) =>
+  request<SettingsInfo>('/settings', { method: 'PUT', ...jsonBody({ provider, model, ollama_base_url }) })
+
+export const saveKey = (provider: string, api_key: string) =>
+  request<SettingsInfo>(`/settings/keys/${provider}`, { method: 'PUT', ...jsonBody({ api_key }) })
+
+export const deleteKey = (provider: string) =>
+  request<SettingsInfo>(`/settings/keys/${provider}`, { method: 'DELETE' })
+
+export const testModel = () =>
+  request<{ ok: boolean; model: string; seconds: number; reply: string }>('/settings/test', {
+    method: 'POST',
+  })

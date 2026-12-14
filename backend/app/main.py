@@ -10,10 +10,12 @@ from fastapi.responses import JSONResponse
 from app.api import books, study
 from app.core.errors import EmbeddingError, LLMError, StudyAssistantError
 from app.ingest.pipeline import resume_unfinished
-
+from app.api import books, settings as settings_api, study
+from app.core.user_settings import apply_saved_settings
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    apply_saved_settings()
     threading.Thread(target=resume_unfinished, daemon=True).start()
     yield
 
@@ -27,7 +29,7 @@ app.add_middleware(
 )
 app.include_router(books.router)
 app.include_router(study.router)
-
+app.include_router(settings_api.router)
 
 @app.exception_handler(StudyAssistantError)
 async def study_assistant_error(_: Request, exc: StudyAssistantError):

@@ -60,6 +60,7 @@ export default function Library() {
   return (
     <main className="page">
       <h1>Library</h1>
+      <p><Link to="/settings">Settings</Link></p>
       <input ref={fileInput} type="file" accept="application/pdf" hidden onChange={onFile} />
       <button onClick={() => fileInput.current?.click()} disabled={uploading}>
         {uploading ? 'Uploading…' : 'Add a PDF'}

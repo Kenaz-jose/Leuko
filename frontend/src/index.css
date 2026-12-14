@@ -24,3 +24,7 @@
 .source summary { cursor: pointer; }
 .source blockquote { margin: 6px 0; font-style: italic; }
 .source-text { max-height: 180px; overflow: auto; font-size: 0.8rem; opacity: 0.8; white-space: pre-wrap; }
+.form { display: grid; gap: 14px; max-width: 520px; }
+.form label { display: grid; gap: 4px; font-weight: 600; }
+.form input, .form select { padding: 6px 8px; font: inherit; font-weight: 400; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
