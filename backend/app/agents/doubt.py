@@ -34,6 +34,7 @@ class DoubtAnswer:
     sources: list[Source]          # only the excerpts the answer actually cited
     verified: bool = False
     uncited_sentences: list[str] = field(default_factory=list)
+    concepts: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -72,6 +73,13 @@ def _uncited_sentences(body: str) -> list[str]:
     sentences = re.split(r"(?<=[.!?])\s+", body.strip())
     return [s for s in sentences if len(s) > 25 and not re.search(r"\[\d+\]", s)]
 
+def _split_concepts(answer: str) -> tuple[str, list[str]]:
+    head, marker, tail = answer.rpartition("Concepts:")
+    if not marker:                    # the model skipped the line: no concepts, nothing breaks
+        return answer, []
+    names = [n.strip(" -•*\"'`.") for n in re.split(r"[;\n]", tail)]
+    return head.strip(), [n for n in names if n][:3]
+
 def answer_doubt(
     index_dir: Path,
     question: str,
@@ -107,6 +115,7 @@ def answer_doubt(
     if answer.startswith(NOT_COVERED):
         return DoubtAnswer(question, NOT_COVERED, False, current_pdf_page, [])
 
+    answer, concepts = _split_concepts(answer)
     body, quotes = _split_evidence(answer)
 
     # The quote is the evidence, the number is just a label. Trust the quote.
@@ -152,6 +161,7 @@ def answer_doubt(
         question, body, True, current_pdf_page, sources,
         verified=any(s.verified for s in sources),
         uncited_sentences=_uncited_sentences(body),
+        concepts=concepts,
     )
 
 

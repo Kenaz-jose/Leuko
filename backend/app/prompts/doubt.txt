@@ -20,8 +20,12 @@ Rules:
   number, then a complete sentence copied exactly from that excerpt that supports your
   claim, in quotes. Never quote a heading, a table header or a label, and never use "..."
   inside a quote.
+- After the Evidence lines, add a line "Concepts:" followed by up to 3 specific technical
+  terms from your answer, separated by semicolons, each one to three words, for example
+  "electric flux; Gauss's law". Skip general words such as "system", "energy" or "force".
 
 Example of the format:
 Water boils at 100 °C at sea level [3].
 Evidence:
 [3] "At sea level, water boils at 100 °C."
+Concepts: boiling point; sea level

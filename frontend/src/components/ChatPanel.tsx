@@ -85,7 +85,7 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
                     <summary>
                       [{s.number}] p. {s.printed_page || `pdf ${s.pdf_page}`}{' '}
                       <span className={s.verified ? 'ok' : 'error'}>
-                        {s.verified ? '✓ verified' : '✗ not verified'}
+                        {s.verified ? '✓ verified' : '⚠ could not check, read the passage'}
                       </span>
                     </summary>
                     {s.quote && <blockquote>{s.quote}</blockquote>}

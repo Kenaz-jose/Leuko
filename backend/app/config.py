@@ -6,7 +6,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_prefix="SA_",
-        extra="ignore",   # don't crash if .env contains other keys
+        extra="ignore",   
     )
 
     ollama_base_url: str = "http://localhost:11434"

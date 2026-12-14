@@ -1,0 +1,107 @@
+from __future__ import annotations
+
+import json
+import os
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from app.core.ids import slugify
+from app.index.vector_store import get_page_chunks
+from app.vault.books import read_meta
+from app.vault.concepts import record_doubt, resolve_concepts
+
+def _yaml(value) -> str:
+    # JSON strings, numbers, true/false and null are all valid YAML, and the
+    # quoting keeps a question like: Why is "W1" zero? from breaking the header.
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _oneline(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _printed_page(book_dir: Path, pdf_page: int | None) -> str | None:
+    if pdf_page is None:
+        return None
+    try:
+        chunks = get_page_chunks(book_dir / ".index", pdf_page)
+        return (chunks[0]["printed_page"] or None) if chunks else None
+    except Exception:
+        return None
+
+
+def _create_without_overwriting(folder: Path, stem: str, text: str) -> Path:
+    """Write the text to a temporary file, then give it its final name.
+    os.link fails if the name is taken, so an existing note is never overwritten
+    (a second question on the same page gets -2, -3 ...)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = folder / f".{uuid.uuid4().hex}.tmp"
+    tmp.write_text(text, encoding="utf-8")
+    try:
+        for n in range(1, 100):
+            final = folder / (f"{stem}.md" if n == 1 else f"{stem}-{n}.md")
+            try:
+                os.link(tmp, final)
+                return final
+            except FileExistsError:
+                continue
+        raise OSError("Could not find a free note name.")
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def save_doubt_note(book_dir: Path, result: dict) -> Path:
+    meta = read_meta(book_dir)
+    page = result.get("current_pdf_page")
+    question = _oneline(result["question"])
+    when = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    concepts = resolve_concepts(book_dir, result.get("concepts", []))
+    printed = _printed_page(book_dir, page)
+
+    lines = [
+        "---",
+        f"id: {_yaml(uuid.uuid4().hex[:8])}",
+        "type: doubt",
+        f"book: {_yaml(meta['id'])}",
+        f"book_title: {_yaml(meta['title'])}",
+        f"pdf_page: {_yaml(page)}",
+        f"printed_page: {_yaml(printed)}",
+        f"date: {_yaml(when)}",
+        f"covered: {_yaml(result['covered'])}",
+        f"verified: {_yaml(result['verified'])}",
+        f"uncited_sentences: {len(result.get('uncited_sentences', []))}",
+        f"question: {_yaml(question)}",
+        "---",
+        "",
+        f"# {question}",
+        "",
+        result["answer"],
+    ]
+
+    if result["sources"]:
+        lines += ["", "## Sources"]
+        for s in result["sources"]:
+            label = s["printed_page"] or f"pdf {s['pdf_page']}"
+            status = "verified" if s["verified"] else "not checked"
+            # Obsidian opens the PDF at that page; the path starts at the vault folder
+            link = f"[[books/{book_dir.name}/source.pdf#page={s['pdf_page']}|p. {label}]]"
+            line = f"- {link} ({status})"
+            if s.get("quote"):
+                line += f' — "{_oneline(s["quote"])}"'
+            lines.append(line)
+    if concepts:
+        links = " ".join(
+            f"[[books/{book_dir.name}/concepts/{slug}|{title}]]" for slug, title in concepts
+        )
+        lines += ["", f"Related: {links}"]
+
+    page_part = f"p{page:04d}" if page else "general"
+    stem = f"{page_part}-{slugify(question)}"
+    path = _create_without_overwriting(book_dir / "doubts", stem, "\n".join(lines) + "\n")
+    label = f"p. {printed}" if printed else (f"pdf page {page}" if page else "no page")
+    try:
+        record_doubt(book_dir, path, concepts, question, label)
+    except Exception:
+        pass            # the doubt note is already saved; links are a bonus
+    return path

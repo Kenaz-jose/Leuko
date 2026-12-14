@@ -12,6 +12,7 @@ from app.agents.reader import explain_page, update_state
 from app.api.deps import get_ready_book_dir
 from app.index.state import load_state, save_state
 from app.ingest.outline import headings_for_page, load_outline
+from app.vault.notes import save_doubt_note
 
 router = APIRouter(tags=["study"])
 
@@ -48,5 +49,10 @@ def page_explanation(book_id: str, pdf_page: int = PathParam(ge=1), refresh: boo
 
 @router.post("/books/{book_id}/doubts")
 def ask_doubt(book_id: str, body: DoubtRequest):
-    index_dir = get_ready_book_dir(book_id) / ".index"
-    return answer_doubt(index_dir, body.question, body.pdf_page).to_dict()
+    book_dir = get_ready_book_dir(book_id)
+    result = answer_doubt(book_dir / ".index", body.question, body.pdf_page).to_dict()
+    try:
+        result["note"] = save_doubt_note(book_dir, result).name
+    except Exception:
+        result["note"] = None      # a failed save must never lose the answer
+    return result
