@@ -1,0 +1,26 @@
+.reader { height: 100vh; display: flex; flex-direction: column; }
+.reader-bar { display: flex; align-items: center; gap: 16px; padding: 8px 16px; border-bottom: 1px solid #8884; }
+.reader-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pager { display: flex; align-items: center; gap: 6px; }
+.pager input { width: 64px; padding: 4px 6px; }
+.reader-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr); }
+.pdf-pane { overflow: auto; padding: 12px; background: #8881; }
+.pdf-frame { width: 100%; }
+.side-pane { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid #8884; }
+.explain { overflow: auto; max-height: 45%; padding: 12px 16px; border-bottom: 1px solid #8884; }
+.chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.turns { flex: 1; overflow: auto; padding: 12px 16px; }
+.turn { margin-bottom: 18px; }
+.question { margin: 0 0 6px; font-weight: 600; }
+.composer { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid #8884; }
+.composer textarea { flex: 1; resize: none; padding: 6px 8px; font: inherit; }
+.math-text p { margin: 0 0 0.7em; }
+.math-text .katex { font-size: 1.05em; }
+.warn { color: #b9770e; font-size: 0.9rem; }
+.ok { color: #1b7f4b; }
+.terms { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.chip { font-size: 0.8rem; padding: 2px 8px; border-radius: 999px; background: #8882; }
+.source { margin: 8px 0; font-size: 0.9rem; border-left: 3px solid #8886; padding-left: 10px; }
+.source summary { cursor: pointer; }
+.source blockquote { margin: 6px 0; font-style: italic; }
+.source-text { max-height: 180px; overflow: auto; font-size: 0.8rem; opacity: 0.8; white-space: pre-wrap; }

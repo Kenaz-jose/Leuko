@@ -22,7 +22,9 @@ Rules:
 - Do not number or label these rules, and do not repeat them in your answer.
 - "Location in the book" tells you where the page sits. Use it for context, and do not
   repeat it in your answer.
-  
+- State a formula only if it appears in the page text. Never add standard formulas from
+  your own knowledge, even if you are sure they are correct.
+
 Output exactly in this format:
 EXPLANATION:
 <your explanation>

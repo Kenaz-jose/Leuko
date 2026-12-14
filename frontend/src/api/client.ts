@@ -1,0 +1,84 @@
+export type BookStatus = 'ingesting' | 'parsing' | 'embedding' | 'ready' | 'error'
+
+export interface Book {
+  id: string
+  title: string
+  status: BookStatus
+  pdf_pages?: number
+  chunk_count?: number
+  error?: string
+  progress?: { done: number; total: number } | null
+  duplicate?: boolean
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`/api${path}`, init)
+  } catch {
+    throw new Error('Cannot reach the backend. Is it running on port 8000?')
+  }
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`
+    try {
+      const body = await res.json()
+      if (typeof body.message === 'string') message = body.message
+      else if (typeof body.detail === 'string') message = body.detail
+    } catch {
+      // the error body was not JSON
+    }
+    throw new Error(message)
+  }
+  return res.json() as Promise<T>
+}
+
+export const listBooks = () => request<Book[]>('/books')
+export const getBook = (id: string) => request<Book>(`/books/${id}`)
+
+export function uploadBook(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return request<Book>('/books', { method: 'POST', body: form })
+}
+
+export interface PageExplanation {
+  pdf_page: number
+  printed_page: string
+  explanation: string
+  summary: string
+  terms: string[]
+  unchecked_numbers: string[]
+  cached: boolean
+}
+
+export interface Source {
+  number: number
+  pdf_page: number
+  printed_page: string
+  text: string
+  is_current_page: boolean
+  verified: boolean
+  quote: string
+}
+
+export interface DoubtAnswer {
+  question: string
+  answer: string
+  covered: boolean
+  current_pdf_page: number | null
+  sources: Source[]
+  verified: boolean
+  uncited_sentences: string[]
+}
+
+export const getExplanation = (bookId: string, page: number, refresh = false) =>
+  request<PageExplanation>(
+    `/books/${bookId}/pages/${page}/explanation${refresh ? '?refresh=true' : ''}`,
+  )
+
+export const askDoubt = (bookId: string, question: string, pdfPage: number) =>
+  request<DoubtAnswer>(`/books/${bookId}/doubts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, pdf_page: pdfPage }),
+  })

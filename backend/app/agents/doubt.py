@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from app.index.vector_store import get_page_chunks, search
@@ -33,6 +33,7 @@ class DoubtAnswer:
     current_pdf_page: int | None
     sources: list[Source]          # only the excerpts the answer actually cited
     verified: bool = False
+    uncited_sentences: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -54,10 +55,22 @@ def _split_evidence(answer: str) -> tuple[str, dict[int, list[str]]]:
             quotes.setdefault(int(m.group(1)), []).append(m.group(2))
     return body.strip(), quotes
 
+def _squash(s: str) -> str:
+    return re.sub(r"[\W_]+", "", s.lower())
+
+def _contains(text: str, quote: str) -> bool:
+    if _norm(quote) in _norm(text):
+        return True
+    # tolerant match: ignore spaces, punctuation and math symbols, which PDFs encode inconsistently
+    q = _squash(quote)
+    return len(q) >= 10 and q in _squash(text)
+
 def _locate(quote: str, pool: list) -> set[int]:
-    """Numbers of the excerpts whose text actually contains the quote."""
-    q = _norm(quote)
-    return {i for i, (h, _) in enumerate(pool, 1) if q and q in _norm(h["text"])}
+    return {i for i, (h, _) in enumerate(pool, 1) if _norm(quote) and _contains(h["text"], quote)}
+
+def _uncited_sentences(body: str) -> list[str]:
+    sentences = re.split(r"(?<=[.!?])\s+", body.strip())
+    return [s for s in sentences if len(s) > 25 and not re.search(r"\[\d+\]", s)]
 
 def answer_doubt(
     index_dir: Path,
@@ -118,10 +131,8 @@ def answer_doubt(
         lambda m: f"[{remap.get(int(m.group(1)), int(m.group(1)))}]",
         body,
     )
-    cited = sorted(
-        n for n in ({int(x) for x in re.findall(r"\[(\d+)\]", body)} | verified_nums)
-        if 1 <= n <= len(pool)
-    )
+    body_refs = {int(x) for x in re.findall(r"\[(\d+)\]", body)}
+    cited = sorted(n for n in (body_refs or verified_nums) if 1 <= n <= len(pool))
 
     sources = []
     for i in cited:
@@ -140,6 +151,7 @@ def answer_doubt(
     return DoubtAnswer(
         question, body, True, current_pdf_page, sources,
         verified=any(s.verified for s in sources),
+        uncited_sentences=_uncited_sentences(body),
     )
 
 
