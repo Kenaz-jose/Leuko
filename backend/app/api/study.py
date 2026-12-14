@@ -9,10 +9,9 @@ from pydantic import BaseModel, Field
 
 from app.agents.doubt import answer_doubt
 from app.agents.reader import explain_page, update_state
-from app.api.deps import get_ready_book_dir
-from app.index.state import load_state, save_state
+from app.api.deps import get_book_dir, get_ready_book_dir
 from app.ingest.outline import headings_for_page, load_outline
-from app.vault.notes import save_doubt_note
+from app.vault.notes import list_doubt_notes, save_doubt_note
 
 router = APIRouter(tags=["study"])
 
@@ -25,6 +24,9 @@ class DoubtRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     pdf_page: int | None = Field(default=None, ge=1)
 
+@router.get("/books/{book_id}/doubts")
+def saved_doubts(book_id: str):
+    return list_doubt_notes(get_book_dir(book_id))
 
 @router.get("/books/{book_id}/pages/{pdf_page}/explanation")
 def page_explanation(book_id: str, pdf_page: int = PathParam(ge=1), refresh: bool = False):

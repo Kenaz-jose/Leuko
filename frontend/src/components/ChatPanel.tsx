@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
-import { type DoubtAnswer, askDoubt } from '../api/client'
+import { type DoubtAnswer, askDoubt, listDoubts } from '../api/client'
 import MathText from './MathText'
 
 interface Turn {
@@ -24,8 +24,32 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
   const endRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [turns])
+    let cancelled = false           // stops a duplicate load when React runs effects twice in dev
+    listDoubts(bookId)
+      .then((saved) => {
+        if (cancelled) return
+        const loaded: Turn[] = saved.map((d, i) => ({
+          id: -(i + 1),
+          question: d.question,
+          page: d.pdf_page ?? 0,
+          answer: {
+            question: d.question,
+            answer: d.answer,
+            covered: d.covered,
+            current_pdf_page: d.pdf_page,
+            verified: d.verified,
+            uncited_sentences: [],
+            note: d.note,
+            sources: d.sources.map((s) => ({ ...s, text: '', is_current_page: false })),
+          },
+        }))
+        setTurns((prev) => [...loaded, ...prev])
+      })
+      .catch(() => {})              // the history is a bonus; the chat works without it
+    return () => {
+      cancelled = true
+    }
+  }, [bookId])
 
   async function send() {
     const question = input.trim()

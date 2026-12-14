@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re 
+import yaml
 import json
 import os
 import uuid
@@ -49,6 +51,58 @@ def _create_without_overwriting(folder: Path, stem: str, text: str) -> Path:
         raise OSError("Could not find a free note name.")
     finally:
         tmp.unlink(missing_ok=True)
+
+_HEADER = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n?(.*)\Z", re.DOTALL)
+_SOURCE = re.compile(
+    r'^- (?:\[(\d+)\] )?\[\[[^\]]*?#page=(\d+)\|p\. ([^\]]*)\]\] \(([^)]*)\)(?: — "(.*)")?\s*$'
+)
+
+
+def _read_doubt(path: Path) -> dict | None:
+    try:
+        m = _HEADER.match(path.read_text(encoding="utf-8"))
+        meta = yaml.safe_load(m.group(1)) if m else None
+    except (OSError, yaml.YAMLError):
+        return None                       # a note that is not valid is skipped, never a crash
+    if not isinstance(meta, dict) or meta.get("type") != "doubt":
+        return None
+
+    body = re.sub(r"\A\s*# .*\n", "", m.group(2), count=1)   # drop the title line
+    body = body.split("\nRelated:")[0]                        # links are not part of the answer
+    answer, _, tail = body.partition("\n## Sources")
+
+    sources = []
+    for line in tail.splitlines():
+        s = _SOURCE.match(line.strip())
+        if s:
+            number, page, label, status, quote = s.groups()
+            sources.append({
+                "number": int(number) if number else len(sources) + 1,
+                "pdf_page": int(page),
+                "printed_page": "" if label.startswith("pdf ") else label,
+                "verified": status == "verified",
+                "quote": quote or "",
+            })
+    return {
+        "id": str(meta.get("id", path.stem)),
+        "note": path.name,
+        "question": str(meta.get("question", "")),
+        "answer": answer.strip(),
+        "pdf_page": meta.get("pdf_page"),
+        "printed_page": meta.get("printed_page"),
+        "date": str(meta.get("date", "")),
+        "covered": bool(meta.get("covered", True)),
+        "verified": bool(meta.get("verified", False)),
+        "sources": sources,
+    }
+
+
+def list_doubt_notes(book_dir: Path) -> list[dict]:
+    folder = book_dir / "doubts"
+    if not folder.exists():
+        return []
+    notes = [n for p in sorted(folder.glob("*.md")) if (n := _read_doubt(p))]
+    return sorted(notes, key=lambda n: n["date"])
 
 
 def save_doubt_note(book_dir: Path, result: dict) -> Path:

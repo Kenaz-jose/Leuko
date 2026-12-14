@@ -111,3 +111,17 @@ export const testModel = () =>
   request<{ ok: boolean; model: string; seconds: number; reply: string }>('/settings/test', {
     method: 'POST',
   })
+
+export interface SavedDoubt {
+  id: string
+  note: string
+  question: string
+  answer: string
+  pdf_page: number | null
+  printed_page: string | null
+  covered: boolean
+  verified: boolean
+  sources: { number: number; pdf_page: number; printed_page: string; verified: boolean; quote: string }[]
+}
+
+export const listDoubts = (bookId: string) => request<SavedDoubt[]>(`/books/${bookId}/doubts`)

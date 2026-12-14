@@ -40,8 +40,14 @@ def get_book(book_id: str):
 
 @router.get("/books/{book_id}/pdf")
 def get_pdf(book_id: str):
-    return FileResponse(get_book_dir(book_id) / "source.pdf", media_type="application/pdf")
-
+    pdf = get_book_dir(book_id) / "source.pdf"
+    if not pdf.exists():
+        raise HTTPException(
+            404,
+            "The PDF file of this book is missing from the vault. "
+            "Upload the same PDF again to restore it.",
+        )
+    return FileResponse(pdf, media_type="application/pdf")
 
 @router.post("/books", status_code=202)
 def upload_book(file: UploadFile, background: BackgroundTasks, response: Response):
@@ -55,11 +61,12 @@ def upload_book(file: UploadFile, background: BackgroundTasks, response: Respons
         digest = file_hash(tmp_pdf)                  # contents, not the file name
         existing = find_by_hash(digest)
         if existing:
+            restored = False
+            if not (existing / "source.pdf").exists():
+               shutil.copy2(tmp_pdf, existing / "source.pdf")   # same hash, so same book
+               restored = True
             response.status_code = 200
-            return {**read_meta(existing), "duplicate": True}
-        book_dir = create_book(tmp_pdf, digest, _quick_title(tmp_pdf, filename))
-    background.add_task(ingest_book, book_dir)
-    return {**read_meta(book_dir), "duplicate": False}
+            return {**read_meta(existing), "duplicate": True, "restored": restored}
 
 
 @router.post("/books/{book_id}/reindex", status_code=202)
