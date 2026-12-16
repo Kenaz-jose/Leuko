@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     llm_timeout: int = 600
     disable_thinking: bool = True
     vault_dir: Path = Path.home() / "StudyVault"
+    past_doubt_max_distance: float = 0.5
 
 
 settings = Settings()

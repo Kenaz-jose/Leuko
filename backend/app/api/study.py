@@ -11,6 +11,7 @@ from app.agents.doubt import answer_doubt
 from app.agents.reader import explain_page, update_state
 from app.api.deps import get_book_dir, get_ready_book_dir
 from app.ingest.outline import headings_for_page, load_outline
+from app.index.state import load_state, save_state
 from app.vault.notes import list_doubt_notes, save_doubt_note
 
 router = APIRouter(tags=["study"])

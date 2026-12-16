@@ -61,6 +61,12 @@ export interface Source {
   quote: string
 }
 
+export interface RelatedDoubt {
+  note: string
+  question: string
+  printed_page: string | null
+}
+
 export interface DoubtAnswer {
   question: string
   answer: string
@@ -69,6 +75,8 @@ export interface DoubtAnswer {
   sources: Source[]
   verified: boolean
   uncited_sentences: string[]
+  note?: string | null
+  related_doubts?: RelatedDoubt[]
 }
 
 export const getExplanation = (bookId: string, page: number, refresh = false) =>

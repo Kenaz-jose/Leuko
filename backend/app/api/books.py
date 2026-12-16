@@ -68,6 +68,13 @@ def upload_book(file: UploadFile, background: BackgroundTasks, response: Respons
             response.status_code = 200
             return {**read_meta(existing), "duplicate": True, "restored": restored}
 
+        book_dir = create_book(tmp_pdf, digest, _quick_title(tmp_pdf, filename))
+        meta = read_meta(book_dir)
+        meta["status"] = "ingesting"
+        write_meta(book_dir, meta)
+        background.add_task(ingest_book, book_dir)
+        return meta
+
 
 @router.post("/books/{book_id}/reindex", status_code=202)
 def reindex(book_id: str, background: BackgroundTasks):

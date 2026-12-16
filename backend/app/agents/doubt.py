@@ -7,6 +7,8 @@ from pathlib import Path
 
 from app.index.vector_store import get_page_chunks, search
 from app.llm.client import complete
+from app.config import settings
+from app.index.doubt_index import search_doubts
 
 NOT_COVERED = "The retrieved pages do not cover this question."
 PROMPT = (Path(__file__).resolve().parent.parent / "prompts" / "doubt.txt").read_text(
@@ -35,7 +37,7 @@ class DoubtAnswer:
     verified: bool = False
     uncited_sentences: list[str] = field(default_factory=list)
     concepts: list[str] = field(default_factory=list)
-
+    related_doubts: list[dict] = field(default_factory=list)
     def to_dict(self) -> dict:
         return asdict(self)
 
@@ -80,6 +82,14 @@ def _split_concepts(answer: str) -> tuple[str, list[str]]:
     names = [n.strip(" -•*\"'`.") for n in re.split(r"[;\n]", tail)]
     return head.strip(), [n for n in names if n][:3]
 
+def _remembered(index_dir: Path, question: str) -> list[dict]:
+    """Earlier doubts from this book that are close enough to the new question."""
+    try:
+        hits = search_doubts(index_dir.parent, question)   # index_dir is <book>/.index
+    except Exception:
+        return []                    # memory is a bonus: a failure here never blocks an answer
+    return [h for h in hits if h["_distance"] <= settings.past_doubt_max_distance]
+
 def answer_doubt(
     index_dir: Path,
     question: str,
@@ -100,6 +110,15 @@ def answer_doubt(
         if hit["chunk_id"] not in seen:
             seen.add(hit["chunk_id"])
             pool.append((hit, False))
+
+    # 3. pages that supported earlier, similar doubts (their verified quotes, found again in the book)
+    related = _remembered(index_dir, question)
+    for past in related:
+        for q in past["quotes"][:2]:
+            for hit in get_page_chunks(index_dir, q["pdf_page"]):
+                if hit["chunk_id"] not in seen and _contains(hit["text"], q["quote"]):
+                    seen.add(hit["chunk_id"])
+                    pool.append((hit, False))
 
     context = "\n\n".join(
         f"[{i}] (p. {_label(h)}{', current page' if cur else ''}) {h['text']}"
@@ -162,6 +181,10 @@ def answer_doubt(
         verified=any(s.verified for s in sources),
         uncited_sentences=_uncited_sentences(body),
         concepts=concepts,
+        related_doubts=[
+            {"note": h["note"], "question": h["question"], "printed_page": h["printed_page"]}
+            for h in related
+        ],
     )
 
 
@@ -181,3 +204,6 @@ if __name__ == "__main__":
         print(f"  [{s.number}] p. {s.printed_page or 'pdf ' + str(s.pdf_page)} ({where}, {mark}): {s.text[:120]}...")
         if s.quote:
             print(f"      Evidence: {s.quote}")
+    for r in result.related_doubts:
+        print(f"\nYou asked something similar before: {r['question']} "
+              f"(p. {r['printed_page'] or '?'}, note {r['note']})")

@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { type DoubtAnswer, askDoubt, listDoubts } from '../api/client'
 import MathText from './MathText'
+import RelatedDoubtLink from './RelatedDoubts'
 
 interface Turn {
   id: number
@@ -104,6 +105,9 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
                     outside the book. Check them against the pages.
                   </p>
                 )}
+                {t.answer.related_doubts?.map((r) => (
+                  <RelatedDoubtLink key={r.note} bookId={bookId} item={r} onGoToPage={onGoToPage} />
+                ))}
                 {t.answer.sources.map((s) => (
                   <details key={s.number} className="source">
                     <summary>
