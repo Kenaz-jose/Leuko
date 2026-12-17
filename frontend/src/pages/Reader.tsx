@@ -26,6 +26,8 @@ export default function Reader() {
   const [explanations, setExplanations] = useState<Record<number, PageExplanation>>({})
   const [loading, setLoading] = useState<number[]>([])
   const [errors, setErrors] = useState<Record<number, string>>({})
+  const [tab, setTab] = useState<'explain' | 'doubts'>('explain')
+  const [mark, setMark] = useState<{ page: number; quote: string } | null>(null)
   const paneRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -139,9 +141,14 @@ export default function Reader() {
 
       <div className="reader-body">
         <div className="pdf-pane" ref={paneRef}>
-          <PdfViewer url={`/api/books/${bookId}/pdf`} page={page} onPageCount={setPageCount} />
+          <PdfViewer url={`/api/books/${bookId}/pdf`} page={page} quote={mark?.page === page ? mark.quote : undefined} onPageCount={setPageCount} />
         </div>
         <aside className="side-pane">
+          <div className="tabs" role="tablist">
+            <button role="tab" aria-selected={tab === 'explain'} onClick={() => setTab('explain')}>Explain</button>
+            <button role="tab" aria-selected={tab === 'doubts'} onClick={() => setTab('doubts')}>Doubts</button>
+          </div>
+          <div className="tab-body" hidden={tab !== 'explain'}>
           <ExplanationPanel
             page={page}
             explanation={explanations[page]}
@@ -149,7 +156,13 @@ export default function Reader() {
             error={errors[page]}
             onExplain={(refresh) => explain(page, refresh)}
           />
-          <ChatPanel bookId={bookId} page={page} onGoToPage={goTo} />
+          </div>
+          <div className="tab-body" hidden={tab !== 'doubts'}>
+            <ChatPanel bookId={bookId} page={page} onGoToPage={(p, quote) => {
+              setMark(quote ? { page: p, quote } : null)
+              goTo(p)
+            }} />
+          </div>
         </aside>
       </div>
     </div>

@@ -14,7 +14,7 @@ interface Turn {
 interface Props {
   bookId: string
   page: number
-  onGoToPage: (page: number) => void
+  onGoToPage: (page: number, quote?: string) => void
 }
 
 export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
@@ -52,6 +52,10 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
     }
   }, [bookId])
 
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [turns])
+
   async function send() {
     const question = input.trim()
     if (!question || busy) return
@@ -87,7 +91,7 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
             <p className="question">
               <span className="meta">You, on pdf page {t.page}:</span> {t.question}
             </p>
-            {!t.answer && !t.error && <p className="meta">Thinking…</p>}
+            {!t.answer && !t.error && <p className="meta thinking">Reading the book…</p>}
             {t.error && <p className="error">{t.error}</p>}
             {t.answer && (
               <div className="answer">
@@ -117,7 +121,7 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
                       </span>
                     </summary>
                     {s.quote && <blockquote>{s.quote}</blockquote>}
-                    <button onClick={() => onGoToPage(s.pdf_page)}>Go to this page</button>
+                    <button onClick={() => onGoToPage(s.pdf_page, s.quote)}>Go to this page</button>
                     <p className="source-text">{s.text}</p>
                   </details>
                 ))}
