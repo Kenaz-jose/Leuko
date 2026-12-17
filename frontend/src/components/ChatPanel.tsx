@@ -8,6 +8,7 @@ interface Turn {
   question: string
   page: number
   answer?: DoubtAnswer
+  guess?: string
   error?: string
 }
 
@@ -21,6 +22,8 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
   const [turns, setTurns] = useState<Turn[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<{ question: string; page: number } | null>(null)
+  const [guess, setGuess] = useState('')
   const nextId = useRef(1)
   const endRef = useRef<HTMLDivElement>(null)
 
@@ -33,6 +36,7 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
           id: -(i + 1),
           question: d.question,
           page: d.pdf_page ?? 0,
+          guess: d.guess,
           answer: {
             question: d.question,
             answer: d.answer,
@@ -41,6 +45,7 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
             verified: d.verified,
             uncited_sentences: [],
             note: d.note,
+            feedback: d.feedback,
             sources: d.sources.map((s) => ({ ...s, text: '', is_current_page: false })),
           },
         }))
@@ -54,17 +59,26 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [turns])
+  }, [turns, pending])
 
-  async function send() {
+  function start() {
     const question = input.trim()
-    if (!question || busy) return
-    const id = nextId.current++
-    setTurns((t) => [...t, { id, question, page }])
+    if (!question || busy || pending) return
+    setPending({ question, page })
+    setGuess('')
     setInput('')
+  }
+
+  async function send(withGuess: boolean) {
+    if (!pending || busy) return
+    const { question, page: asked } = pending
+    const mine = withGuess ? guess.trim() : undefined
+    setPending(null)
+    const id = nextId.current++
+    setTurns((t) => [...t, { id, question, page: asked, guess: mine }])
     setBusy(true)
     try {
-      const answer = await askDoubt(bookId, question, page)
+      const answer = await askDoubt(bookId, question, asked, mine)
       setTurns((t) => t.map((x) => (x.id === id ? { ...x, answer } : x)))
     } catch (e) {
       setTurns((t) => t.map((x) => (x.id === id ? { ...x, error: (e as Error).message } : x)))
@@ -76,7 +90,7 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      send()
+      start()
     }
   }
 
@@ -93,6 +107,8 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
             </p>
             {!t.answer && !t.error && <p className="meta thinking">Reading the book…</p>}
             {t.error && <p className="error">{t.error}</p>}
+            {t.guess && <p className="my-guess"><strong>Your guess:</strong> {t.guess}</p>}
+            {t.answer?.feedback && <p className="feedback">{t.answer.feedback}</p>}
             {t.answer && (
               <div className="answer">
                 {t.answer.covered ? (
@@ -129,6 +145,19 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
             )}
           </div>
         ))}
+        {pending && (
+          <div className="guess-box">
+            <p className="question">{pending.question}</p>
+            <label>
+              What do you think? A rough guess is fine.
+              <textarea rows={3} autoFocus maxLength={2000} value={guess} onChange={(e) => setGuess(e.target.value)} />
+            </label>
+            <div className="row">
+              <button onClick={() => send(true)} disabled={!guess.trim()}>Check my thinking</button>
+              <button onClick={() => send(false)}>Just answer</button>
+            </div>
+          </div>
+        )}
         <div ref={endRef} />
       </div>
 
@@ -140,7 +169,7 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKeyDown}
         />
-        <button onClick={send} disabled={busy || !input.trim()}>
+        <button onClick={start} disabled={busy || !!pending || !input.trim()}>
           {busy ? '…' : 'Ask'}
         </button>
       </div>

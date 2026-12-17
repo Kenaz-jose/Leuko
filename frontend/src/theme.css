@@ -45,3 +45,10 @@ input, select, textarea { font:inherit; color:var(--ink); background:var(--paper
 @keyframes pulse { 50% { opacity:.4; } }
 @media (max-width:800px) { .reader { height:auto; } .reader-body { grid-template-columns:1fr; } .side-pane { height:80vh; } }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+
+.guess-box { border:2px dashed var(--blue); border-radius:12px; padding:12px 14px; }
+.guess-box label { display:grid; gap:6px; margin-bottom:10px; }
+.guess-box textarea { padding:8px; resize:vertical; }
+.my-guess, .feedback { white-space:pre-wrap; padding:8px 12px; border-radius:8px; }
+.my-guess { border:1px solid var(--line); }
+.feedback { background:#fff6c7; }

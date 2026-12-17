@@ -68,6 +68,7 @@ export interface RelatedDoubt {
 }
 
 export interface DoubtAnswer {
+  feedback?: string | null
   question: string
   answer: string
   covered: boolean
@@ -84,11 +85,11 @@ export const getExplanation = (bookId: string, page: number, refresh = false) =>
     `/books/${bookId}/pages/${page}/explanation${refresh ? '?refresh=true' : ''}`,
   )
 
-export const askDoubt = (bookId: string, question: string, pdfPage: number) =>
+export const askDoubt = (bookId: string, question: string, pdfPage: number, guess?: string) =>
   request<DoubtAnswer>(`/books/${bookId}/doubts`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, pdf_page: pdfPage }),
+    body: JSON.stringify({ question, pdf_page: pdfPage, guess }),
   })
 
 export interface SettingsInfo {
@@ -121,6 +122,8 @@ export const testModel = () =>
   })
 
 export interface SavedDoubt {
+  guess?: string
+  feedback?: string
   id: string
   note: string
   question: string

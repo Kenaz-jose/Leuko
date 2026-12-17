@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi import Path as PathParam
 from pydantic import BaseModel, Field
 
+from app.agents.coach import give_feedback
 from app.agents.doubt import answer_doubt
 from app.agents.reader import explain_page, update_state
 from app.api.deps import get_book_dir, get_ready_book_dir
@@ -24,6 +25,7 @@ STATE_LOCK = threading.Lock()
 class DoubtRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     pdf_page: int | None = Field(default=None, ge=1)
+    guess: str | None = Field(default=None, max_length=2000)
 
 @router.get("/books/{book_id}/doubts")
 def saved_doubts(book_id: str):
@@ -54,6 +56,13 @@ def page_explanation(book_id: str, pdf_page: int = PathParam(ge=1), refresh: boo
 def ask_doubt(book_id: str, body: DoubtRequest):
     book_dir = get_ready_book_dir(book_id)
     result = answer_doubt(book_dir / ".index", body.question, body.pdf_page).to_dict()
+    result["guess"] = (body.guess or "").strip()
+    result["feedback"] = ""
+    if result["guess"] and result["covered"]:
+        try:
+            result["feedback"] = give_feedback(body.question, result["guess"], result)
+        except Exception:
+            pass      # the answer matters more than the feedback
     try:
         result["note"] = save_doubt_note(book_dir, result).name
     except Exception:

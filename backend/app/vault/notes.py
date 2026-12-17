@@ -69,6 +69,11 @@ def _read_doubt(path: Path) -> dict | None:
 
     body = re.sub(r"\A\s*# .*\n", "", m.group(2), count=1)   # drop the title line
     body = body.split("\nRelated:")[0]                        # links are not part of the answer
+    guess = feedback = ""
+    if body.lstrip().startswith("## My guess"):
+        head, _, body = body.partition("\n## Answer\n")
+        mine, _, coach = head.partition("\n## Feedback")
+        guess, feedback = _unquote(mine), _unquote(coach)
     answer, _, tail = body.partition("\n## Sources")
 
     sources = []
@@ -88,6 +93,8 @@ def _read_doubt(path: Path) -> dict | None:
         "note": path.name,
         "question": str(meta.get("question", "")),
         "answer": answer.strip(),
+        "guess": guess,
+        "feedback": feedback,
         "pdf_page": meta.get("pdf_page"),
         "printed_page": meta.get("printed_page"),
         "date": str(meta.get("date", "")),
@@ -95,6 +102,24 @@ def _read_doubt(path: Path) -> dict | None:
         "verified": bool(meta.get("verified", False)),
         "sources": sources,
     }
+
+
+def _quote(text: str) -> list[str]:
+    # quoted lines can never be mistaken for the note's own headings
+    return [f"> {line}" for line in text.strip().splitlines()]
+
+
+def _unquote(block: str) -> str:
+    return "\n".join(l[2:] for l in block.splitlines() if l.startswith("> "))
+
+
+def _thinking(result: dict) -> list[str]:
+    if not result.get("guess"):
+        return []
+    lines = ["## My guess", *_quote(result["guess"]), ""]
+    if result.get("feedback"):
+        lines += ["## Feedback", *_quote(result["feedback"]), ""]
+    return lines + ["## Answer"]
 
 
 def list_doubt_notes(book_dir: Path) -> list[dict]:
@@ -130,6 +155,7 @@ def save_doubt_note(book_dir: Path, result: dict) -> Path:
         "",
         f"# {question}",
         "",
+        *_thinking(result),
         result["answer"],
     ]
 
