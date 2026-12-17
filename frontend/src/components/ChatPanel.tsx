@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { type DoubtAnswer, askDoubt, listDoubts } from '../api/client'
+import ConceptChips from './ConceptChips'
 import MathText from './MathText'
 import RelatedDoubtLink from './RelatedDoubts'
 
@@ -45,6 +46,7 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
             verified: d.verified,
             uncited_sentences: [],
             note: d.note,
+            concepts: d.concepts,
             feedback: d.feedback,
             sources: d.sources.map((s) => ({ ...s, text: '', is_current_page: false })),
           },
@@ -125,6 +127,7 @@ export default function ChatPanel({ bookId, page, onGoToPage }: Props) {
                     outside the book. Check them against the pages.
                   </p>
                 )}
+                {!!t.answer.concepts?.length && <ConceptChips bookId={bookId} names={t.answer.concepts} />}
                 {t.answer.related_doubts?.map((r) => (
                   <RelatedDoubtLink key={r.note} bookId={bookId} item={r} onGoToPage={onGoToPage} />
                 ))}

@@ -94,6 +94,7 @@ def _read_doubt(path: Path) -> dict | None:
         "question": str(meta.get("question", "")),
         "answer": answer.strip(),
         "guess": guess,
+        "concepts": meta.get("concepts") or [],
         "feedback": feedback,
         "pdf_page": meta.get("pdf_page"),
         "printed_page": meta.get("printed_page"),
@@ -135,7 +136,9 @@ def save_doubt_note(book_dir: Path, result: dict) -> Path:
     page = result.get("current_pdf_page")
     question = _oneline(result["question"])
     when = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    concepts = resolve_concepts(book_dir, result.get("concepts", []))
+    suggested = resolve_concepts(book_dir, result.get("concepts", []))
+    # link only to notes that exist: new ones are written by the student
+    concepts = [(s, t) for s, t in suggested if (book_dir / "concepts" / f"{s}.md").exists()]
     printed = _printed_page(book_dir, page)
 
     lines = [
@@ -151,6 +154,7 @@ def save_doubt_note(book_dir: Path, result: dict) -> Path:
         f"verified: {_yaml(result['verified'])}",
         f"uncited_sentences: {len(result.get('uncited_sentences', []))}",
         f"question: {_yaml(question)}",
+        f"concepts: {_yaml([t for _, t in suggested])}",
         "---",
         "",
         f"# {question}",

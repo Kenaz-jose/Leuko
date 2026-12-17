@@ -68,3 +68,22 @@ def ask_doubt(book_id: str, body: DoubtRequest):
     except Exception:
         result["note"] = None      # a failed save must never lose the answer
     return result
+
+from app.vault.my_concepts import read_concept, save_concept
+
+
+class ConceptRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    words: str = Field(min_length=10, max_length=4000)
+    link_to: str = Field(default="", max_length=60)
+    why: str = Field(default="", max_length=300)
+
+
+@router.get("/books/{book_id}/concept")
+def get_concept(book_id: str, name: str):
+    return read_concept(get_book_dir(book_id), name)
+
+
+@router.put("/books/{book_id}/concept")
+def put_concept(book_id: str, body: ConceptRequest):
+    return save_concept(get_book_dir(book_id), body.name, body.words, body.link_to, body.why)

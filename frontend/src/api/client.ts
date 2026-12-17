@@ -68,6 +68,7 @@ export interface RelatedDoubt {
 }
 
 export interface DoubtAnswer {
+  concepts?: string[]
   feedback?: string | null
   question: string
   answer: string
@@ -122,6 +123,7 @@ export const testModel = () =>
   })
 
 export interface SavedDoubt {
+  concepts?: string[]
   guess?: string
   feedback?: string
   id: string
@@ -136,3 +138,15 @@ export interface SavedDoubt {
 }
 
 export const listDoubts = (bookId: string) => request<SavedDoubt[]>(`/books/${bookId}/doubts`)
+export interface Concept {
+  words: string
+  links: string
+  question: string
+  others: string[]
+}
+
+export const getConcept = (bookId: string, name: string) =>
+  request<Concept>(`/books/${bookId}/concept?name=${encodeURIComponent(name)}`)
+
+export const saveConcept = (bookId: string, name: string, words: string, link_to: string, why: string) =>
+  request<Concept>(`/books/${bookId}/concept`, { method: 'PUT', ...jsonBody({ name, words, link_to, why }) })
