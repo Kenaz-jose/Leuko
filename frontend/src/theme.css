@@ -52,3 +52,9 @@ input, select, textarea { font:inherit; color:var(--ink); background:var(--paper
 .my-guess, .feedback { white-space:pre-wrap; padding:8px 12px; border-radius:8px; }
 .my-guess { border:1px solid var(--line); }
 .feedback { background:#fff6c7; }
+
+.textLayer span.saved { background:#ffd60055; }
+.pick { position:fixed; transform:translateX(-50%); z-index:20; box-shadow:0 2px 8px #0004; }
+.highlight-item { margin:0 0 1rem; }
+.highlight-item blockquote { margin:.25rem 0; padding-left:.6rem; border-left:3px solid #ffd600; cursor:pointer; }
+.highlight-item input { width:100%; box-sizing:border-box; }

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -26,6 +27,8 @@ class PageExplanation:
     summary: str          
     terms: list[str]
     unchecked_numbers: list[str] = field(default_factory=list)
+    section: list[str] = field(default_factory=list)
+    key_points: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -57,6 +60,24 @@ def _unchecked_numbers(explanation: str, page_text: str) -> list[str]:
     return sorted({n for n in _DECIMAL.findall(explanation) if n not in on_page})
 
 
+def _squash(text: str) -> str:
+    return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", text).lower())
+
+
+def _key_points(block: str, page_text: str) -> list[dict]:
+    """Lines of "point || quote". A quote that is not on the page is dropped."""
+    page = _squash(page_text)
+    points = []
+    for line in block.splitlines():
+        point, _, quote = line.strip().lstrip("-*•0123456789.) ").partition("||")
+        point, quote = point.strip(), quote.strip().strip('"“”')
+        if not point:
+            continue
+        found = len(_squash(quote)) >= 10 and _squash(quote) in page
+        points.append({"point": point, "quote": quote if found else ""})
+    return points[:5]
+
+
 def explain_page(
     index_dir: Path, pdf_page: int, state: dict | None = None, headings: list[str] | None = None
 ) -> PageExplanation | None:
@@ -76,10 +97,13 @@ def explain_page(
             },
         ]
     )
-    explanation, summary, terms = _parse(raw)
+    main, _, block = raw.partition("KEYPOINTS:")
+    explanation, summary, terms = _parse(main)
     return PageExplanation(
         pdf_page, chunks[0]["printed_page"], explanation, summary, terms,
         _unchecked_numbers(explanation, page_text),
+        headings or [],
+        _key_points(block, page_text),
     )
 
 def update_state(state: dict, result: PageExplanation) -> dict:

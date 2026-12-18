@@ -7,7 +7,9 @@ from pathlib import Path
 from app.core.ids import slugify
 from app.llm.client import complete
 from app.vault.books import read_meta
-from app.vault.concepts import _existing, record_doubt
+from app.vault.chapters import (GENERAL, add_to_hub, chapter_for, concept_files,
+                                find_concept, link)
+from app.vault.concepts import record_doubt
 from app.vault.notes import list_doubt_notes
 
 ASKED = "Asked about in"
@@ -21,9 +23,14 @@ def _title(name: str) -> str:
 
 
 def _path(book_dir: Path, name: str) -> Path:
-    folder = book_dir / "concepts"
     slug = slugify(_title(name))
-    return folder / f"{_existing(folder, slug) or slug}.md"
+    found = find_concept(book_dir, slug)
+    if found:
+        return found
+    # a new concept belongs to the chapter of the first doubt that raised it
+    chapter = next((chapter_for(book_dir, n["pdf_page"]) for n in list_doubt_notes(book_dir)
+                    if slug in {slugify(_title(c)) for c in n["concepts"]}), GENERAL)
+    return book_dir / "chapters" / chapter / "concepts" / f"{slug}.md"
 
 
 def _sections(text: str) -> tuple[str, dict[str, str]]:
@@ -39,7 +46,7 @@ def read_concept(book_dir: Path, name: str) -> dict:
     path = _path(book_dir, name)
     body = _sections(path.read_text(encoding="utf-8"))[1] if path.exists() else {}
     others = []
-    for p in sorted((book_dir / "concepts").glob("*.md")):
+    for p in concept_files(book_dir):
         head, sections = _sections(p.read_text(encoding="utf-8"))
         heading = re.search(r"(?m)^# (.+)$", head)
         if p != path and "In my words" in sections:
@@ -59,8 +66,8 @@ def save_concept(book_dir: Path, name: str, words: str, link_to: str, why: str) 
 
     body["In my words"] = "\n".join(f"> {line}" for line in words.strip().splitlines())
     if link_to and _path(book_dir, link_to).exists():
-        target = _path(book_dir, link_to).stem
-        line = f"- [[books/{book_dir.name}/concepts/{target}|{_title(link_to)}]]: {' '.join(why.split())}"
+        target = _path(book_dir, link_to)
+        line = f"- {link(book_dir, target, _title(link_to))}: {' '.join(why.split())}"
         body["My links"] = f"{body.get('My links', '')}\n{line}".strip()
     try:
         body["Question to think about"] = " ".join(complete(
@@ -74,9 +81,10 @@ def save_concept(book_dir: Path, name: str, words: str, link_to: str, why: str) 
     text = head + "".join(f"## {k}\n{v}\n\n" for k, v in body.items())
     path.write_text(text.rstrip() + "\n", encoding="utf-8")
 
+    add_to_hub(book_dir, path, title)
     for note in list_doubt_notes(book_dir):
         if any(_path(book_dir, c) == path for c in note["concepts"]):
             label = f"p. {note['printed_page'] or note['pdf_page']}"
-            record_doubt(book_dir, book_dir / "doubts" / note["note"], [(path.stem, title)],
+            record_doubt(book_dir, Path(note["path"]), [(path.stem, title)],
                          note["question"], label)
     return read_concept(book_dir, name)

@@ -7,9 +7,10 @@ interface Props {
   loading: boolean
   error?: string
   onExplain: (refresh: boolean) => void
+  onShowQuote: (quote: string) => void
 }
 
-export default function ExplanationPanel({ page, explanation, loading, error, onExplain }: Props) {
+export default function ExplanationPanel({ page, explanation, loading, error, onExplain, onShowQuote }: Props) {
   return (
     <section className="explain">
       {!explanation && !loading && <button onClick={() => onExplain(false)}>Explain page {page}</button>}
@@ -22,6 +23,20 @@ export default function ExplanationPanel({ page, explanation, loading, error, on
             PDF page {explanation.pdf_page}
             {explanation.printed_page ? ` · printed page ${explanation.printed_page}` : ''}
           </p>
+          {explanation.section?.length ? <p className="meta">{explanation.section.join(' → ')}</p> : null}
+          {explanation.key_points?.length ? (
+            <>
+              <h3>Key points</h3>
+              <ul>
+                {explanation.key_points.map((k, i) => (
+                  <li key={i}>
+                    <MathText text={k.point} />
+                    {k.quote && <button onClick={() => onShowQuote(k.quote)}>Show on page</button>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
           <MathText text={explanation.explanation} />
           {explanation.unchecked_numbers.length > 0 && (
             <p className="warn">

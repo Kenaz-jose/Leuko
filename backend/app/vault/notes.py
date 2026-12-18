@@ -11,6 +11,8 @@ from pathlib import Path
 from app.core.ids import slugify
 from app.index.vector_store import get_page_chunks
 from app.vault.books import read_meta
+from app.vault.chapters import (add_to_hub, chapter_for, chapter_of, doubt_files,
+                                find_concept, link)
 from app.vault.concepts import record_doubt, resolve_concepts
 
 def _yaml(value) -> str:
@@ -91,6 +93,7 @@ def _read_doubt(path: Path) -> dict | None:
     return {
         "id": str(meta.get("id", path.stem)),
         "note": path.name,
+        "path": str(path),
         "question": str(meta.get("question", "")),
         "answer": answer.strip(),
         "guess": guess,
@@ -124,10 +127,7 @@ def _thinking(result: dict) -> list[str]:
 
 
 def list_doubt_notes(book_dir: Path) -> list[dict]:
-    folder = book_dir / "doubts"
-    if not folder.exists():
-        return []
-    notes = [n for p in sorted(folder.glob("*.md")) if (n := _read_doubt(p))]
+    notes = [n for p in doubt_files(book_dir) if (n := _read_doubt(p))]
     return sorted(notes, key=lambda n: n["date"])
 
 
@@ -138,7 +138,8 @@ def save_doubt_note(book_dir: Path, result: dict) -> Path:
     when = datetime.now(timezone.utc).isoformat(timespec="seconds")
     suggested = resolve_concepts(book_dir, result.get("concepts", []))
     # link only to notes that exist: new ones are written by the student
-    concepts = [(s, t) for s, t in suggested if (book_dir / "concepts" / f"{s}.md").exists()]
+    chapter = chapter_for(book_dir, page)
+    concepts = [(p, t) for s, t in suggested if (p := find_concept(book_dir, s))]
     printed = _printed_page(book_dir, page)
 
     lines = [
@@ -175,17 +176,17 @@ def save_doubt_note(book_dir: Path, result: dict) -> Path:
                 line += f' — "{_oneline(s["quote"])}"'
             lines.append(line)
     if concepts:
-        links = " ".join(
-            f"[[books/{book_dir.name}/concepts/{slug}|{title}]]" for slug, title in concepts
-        )
+        links = " ".join(link(book_dir, p, t) if chapter_of(p) == chapter
+                         else f"{t} ({chapter_of(p)})" for p, t in concepts)
         lines += ["", f"Related: {links}"]
 
     page_part = f"p{page:04d}" if page else "general"
     stem = f"{page_part}-{slugify(question)}"
-    path = _create_without_overwriting(book_dir / "doubts", stem, "\n".join(lines) + "\n")
+    path = _create_without_overwriting(book_dir / "chapters" / chapter / "doubts", stem, "\n".join(lines) + "\n")
     label = f"p. {printed}" if printed else (f"pdf page {page}" if page else "no page")
     try:
-        record_doubt(book_dir, path, concepts, question, label)
+        add_to_hub(book_dir, path, question.replace("[", "").replace("]", "").replace("|", " "))
+        record_doubt(book_dir, path, [(p.stem, t) for p, t in concepts], question, label)
     except Exception:
         pass            # the doubt note is already saved; links are a bonus
     return path

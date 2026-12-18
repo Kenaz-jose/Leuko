@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { type Book, type PageExplanation, getBook, getExplanation } from '../api/client'
+import { type Book, type PageExplanation, getBook, getExplanation, listHighlights, removeHighlight, saveHighlight, saveHighlightNote, type Highlight } from '../api/client'
 import ChatPanel from '../components/ChatPanel'
 import ExplanationPanel from '../components/ExplanationPanel'
+import HighlightsPanel from '../components/HighlightsPanel'
 import PdfViewer from '../components/PdfViewer'
 
 const savedKey = (id: string) => `reader-page:${id}`
@@ -26,12 +27,17 @@ export default function Reader() {
   const [explanations, setExplanations] = useState<Record<number, PageExplanation>>({})
   const [loading, setLoading] = useState<number[]>([])
   const [errors, setErrors] = useState<Record<number, string>>({})
-  const [tab, setTab] = useState<'explain' | 'doubts'>('explain')
+  const [tab, setTab] = useState<'explain' | 'doubts' | 'highlights'>('explain')
   const [mark, setMark] = useState<{ page: number; quote: string } | null>(null)
+  const [highlights, setHighlights] = useState<Highlight[]>([])
   const paneRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     getBook(bookId).then(setBook).catch((e: Error) => setBookError(e.message))
+  }, [bookId])
+
+  useEffect(() => {
+    listHighlights(bookId).then(setHighlights).catch(() => {})
   }, [bookId])
 
   const goTo = useCallback(
@@ -141,16 +147,21 @@ export default function Reader() {
 
       <div className="reader-body">
         <div className="pdf-pane" ref={paneRef}>
-          <PdfViewer url={`/api/books/${bookId}/pdf`} page={page} quote={mark?.page === page ? mark.quote : undefined} onPageCount={setPageCount} />
+          <PdfViewer url={`/api/books/${bookId}/pdf`} page={page} quote={mark?.page === page ? mark.quote : undefined}
+            saved={highlights.filter((h) => h.pdf_page === page).map((h) => h.quote)}
+            onHighlight={(text) => saveHighlight(bookId, page, text).then((h) => setHighlights((hs) => [...hs.filter((x) => x.id !== h.id), h])).catch((e: Error) => alert(e.message))}
+            onPageCount={setPageCount} />
         </div>
         <aside className="side-pane">
           <div className="tabs" role="tablist">
             <button role="tab" aria-selected={tab === 'explain'} onClick={() => setTab('explain')}>Explain</button>
             <button role="tab" aria-selected={tab === 'doubts'} onClick={() => setTab('doubts')}>Doubts</button>
+            <button role="tab" aria-selected={tab === 'highlights'} onClick={() => setTab('highlights')}>Highlights</button>
           </div>
           <div className="tab-body" hidden={tab !== 'explain'}>
           <ExplanationPanel
             page={page}
+            onShowQuote={(quote) => setMark({ page, quote })}
             explanation={explanations[page]}
             loading={loading.includes(page)}
             error={errors[page]}
@@ -162,6 +173,14 @@ export default function Reader() {
               setMark(quote ? { page: p, quote } : null)
               goTo(p)
             }} />
+          </div>
+          <div className="tab-body" hidden={tab !== 'highlights'}>
+            <HighlightsPanel
+              items={highlights}
+              onGo={(h) => { setMark({ page: h.pdf_page, quote: h.quote }); goTo(h.pdf_page) }}
+              onNote={(h, note) => saveHighlightNote(bookId, h.id, note).then(() => setHighlights((hs) => hs.map((x) => (x.id === h.id ? { ...x, note } : x)))).catch((e: Error) => alert(e.message))}
+              onDelete={(h) => removeHighlight(bookId, h.id).then(() => setHighlights((hs) => hs.filter((x) => x.id !== h.id))).catch((e: Error) => alert(e.message))}
+            />
           </div>
         </aside>
       </div>

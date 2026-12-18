@@ -13,6 +13,8 @@ from app.agents.reader import explain_page, update_state
 from app.api.deps import get_book_dir, get_ready_book_dir
 from app.ingest.outline import headings_for_page, load_outline
 from app.index.state import load_state, save_state
+from app.index.vector_store import get_page_chunks
+from app.vault.highlights import add_highlight, delete_highlight, list_highlights, set_note
 from app.vault.notes import list_doubt_notes, save_doubt_note
 
 router = APIRouter(tags=["study"])
@@ -26,6 +28,43 @@ class DoubtRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     pdf_page: int | None = Field(default=None, ge=1)
     guess: str | None = Field(default=None, max_length=2000)
+
+class HighlightRequest(BaseModel):
+    pdf_page: int = Field(ge=1)
+    quote: str = Field(min_length=3, max_length=1500)
+    note: str = Field(default="", max_length=1000)
+
+
+class HighlightNote(BaseModel):
+    note: str = Field(max_length=1000)
+
+
+@router.get("/books/{book_id}/highlights")
+def saved_highlights(book_id: str):
+    return list_highlights(get_book_dir(book_id))
+
+
+@router.post("/books/{book_id}/highlights")
+def new_highlight(book_id: str, body: HighlightRequest):
+    book_dir = get_ready_book_dir(book_id)
+    chunks = get_page_chunks(book_dir / ".index", body.pdf_page)
+    printed = chunks[0]["printed_page"] if chunks else ""
+    return add_highlight(book_dir, body.pdf_page, printed, body.quote, body.note)
+
+
+@router.patch("/books/{book_id}/highlights/{highlight_id}")
+def edit_highlight(book_id: str, highlight_id: str, body: HighlightNote):
+    if not set_note(get_book_dir(book_id), highlight_id, body.note):
+        raise HTTPException(404, "That highlight no longer exists (was it removed in Obsidian?).")
+    return {"ok": True}
+
+
+@router.delete("/books/{book_id}/highlights/{highlight_id}")
+def remove_highlight(book_id: str, highlight_id: str):
+    if not delete_highlight(get_book_dir(book_id), highlight_id):
+        raise HTTPException(404, "That highlight no longer exists.")
+    return {"ok": True}
+
 
 @router.get("/books/{book_id}/doubts")
 def saved_doubts(book_id: str):

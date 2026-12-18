@@ -32,3 +32,6 @@ SUMMARY:
 <what THIS page covers, in at most 40 words>
 TERMS:
 <up to 6 key terms, as names of concepts only, no numbers, separated by semicolons>
+KEYPOINTS:
+<3 to 5 most important points on this page, one per line, written as:
+point in your own words || one sentence copied exactly from the page text that supports it>

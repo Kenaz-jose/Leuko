@@ -8,6 +8,7 @@ from pathlib import Path
 
 from app.core.ids import slugify
 from app.vault.books import read_meta
+from app.vault.chapters import chapter_of, find_concept, link
 
 # one-word names that would link almost every note to each other
 GENERIC = {"system", "energy", "heat", "force", "field", "charge", "work", "equation",
@@ -30,19 +31,11 @@ def clean_concepts(names: list[str]) -> list[tuple[str, str]]:
     return out[:3]
 
 
-def _existing(folder: Path, slug: str) -> str | None:
-    # "dielectrics" should reuse an existing "dielectric" note, and the other way round
-    for candidate in (slug, slug + "s", slug[:-1] if slug.endswith("s") else None):
-        if candidate and (folder / f"{candidate}.md").exists():
-            return candidate
-    return None
-
-
 def resolve_concepts(book_dir: Path, names: list[str]) -> list[tuple[str, str]]:
-    folder = book_dir / "concepts"
     out: dict[str, str] = {}
     for slug, title in clean_concepts(names):
-        out.setdefault(_existing(folder, slug) or slug, title)
+        found = find_concept(book_dir, slug)
+        out.setdefault(found.stem if found else slug, title)
     return list(out.items())
 
 
@@ -51,27 +44,14 @@ def record_doubt(book_dir: Path, note_path: Path, concepts: list[tuple[str, str]
     """Add a backlink to this doubt in each concept note, creating the note if needed."""
     if not concepts:
         return
-    folder = book_dir / "concepts"
-    folder.mkdir(parents=True, exist_ok=True)
     label = " ".join(re.sub(r"[\[\]|#^]", " ", question).split())
-    line = f"- [[books/{book_dir.name}/doubts/{note_path.stem}|{label}]] ({page_label})"
-    book_id = read_meta(book_dir)["id"]
+    line = f"- {link(book_dir, note_path, label)} ({page_label})"
 
     with _LOCK:
-        for slug, title in concepts:
-            path = folder / f"{slug}.md"
-            if not path.exists():
-                header = (
-                    "---\ntype: concept\n"
-                    f"name: {json.dumps(title, ensure_ascii=False)}\n"
-                    "aliases: []\n"
-                    f"book: {json.dumps(book_id)}\n"
-                    "---\n\n"
-                    f"# {title}\n\n## Asked about in\n"
-                )
-                tmp = path.with_suffix(".tmp")
-                tmp.write_text(header, encoding="utf-8")
-                os.replace(tmp, path)
+        for slug, _ in concepts:
+            path = find_concept(book_dir, slug)
+            if not path or chapter_of(path) != chapter_of(note_path):
+                continue            # other chapters are joined only by the student
             text = path.read_text(encoding="utf-8")
             if note_path.stem in text:                # never add the same link twice
                 continue

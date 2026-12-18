@@ -48,6 +48,8 @@ export interface PageExplanation {
   summary: string
   terms: string[]
   unchecked_numbers: string[]
+  section?: string[]
+  key_points?: { point: string; quote: string }[]
   cached: boolean
 }
 
@@ -150,3 +152,32 @@ export const getConcept = (bookId: string, name: string) =>
 
 export const saveConcept = (bookId: string, name: string, words: string, link_to: string, why: string) =>
   request<Concept>(`/books/${bookId}/concept`, { method: 'PUT', ...jsonBody({ name, words, link_to, why }) })
+
+
+export interface Highlight {
+  id: string
+  chapter: string
+  pdf_page: number
+  printed_page: string
+  quote: string
+  note: string
+}
+
+export const listHighlights = (bookId: string) => request<Highlight[]>(`/books/${bookId}/highlights`)
+
+export const saveHighlight = (bookId: string, pdfPage: number, quote: string) =>
+  request<Highlight>(`/books/${bookId}/highlights`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pdf_page: pdfPage, quote }),
+  })
+
+export const saveHighlightNote = (bookId: string, id: string, note: string) =>
+  request<{ ok: boolean }>(`/books/${bookId}/highlights/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ note }),
+  })
+
+export const removeHighlight = (bookId: string, id: string) =>
+  request<{ ok: boolean }>(`/books/${bookId}/highlights/${id}`, { method: 'DELETE' })
