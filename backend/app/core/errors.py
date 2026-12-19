@@ -11,7 +11,11 @@ class PdfParseError(StudyAssistantError):
 
 
 class NoTextLayerError(StudyAssistantError):
-    """Scanned book: no text to extract (OCR is out of scope for the MVP)."""
+    """Still no text after OCR, so the scan is too poor to read."""
+
+
+class OcrError(StudyAssistantError):
+    """OCR is not installed or failed."""
 
 class EmbeddingError(StudyAssistantError):
     """Ollama unreachable, model missing, or bad response."""

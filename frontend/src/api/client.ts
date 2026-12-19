@@ -1,4 +1,4 @@
-export type BookStatus = 'ingesting' | 'parsing' | 'embedding' | 'ready' | 'error'
+export type BookStatus = 'ingesting' | 'parsing' | 'ocr' | 'embedding' | 'ready' | 'error'
 
 export interface Book {
   id: string

@@ -2,7 +2,7 @@ import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'reac
 import { Link } from 'react-router-dom'
 import { type Book, getBook, listBooks, uploadBook } from '../api/client'
 
-const BUSY = ['ingesting', 'parsing', 'embedding']
+const BUSY = ['ingesting', 'parsing', 'ocr', 'embedding']
 
 export default function Library() {
   const [books, setBooks] = useState<Book[]>([])
@@ -81,9 +81,11 @@ export default function Library() {
             {BUSY.includes(b.status) && (
               <>
                 <span className="meta">
-                  {b.status === 'embedding' && b.progress
-                    ? `Indexing… ${b.progress.done} of ${b.progress.total}`
-                    : 'Preparing…'}
+                  {b.progress && b.status === 'ocr'
+                    ? `Reading scanned pages… ${b.progress.done} of ${b.progress.total}`
+                    : b.status === 'embedding' && b.progress
+                      ? `Indexing… ${b.progress.done} of ${b.progress.total}`
+                      : b.status === 'ocr' ? 'Reading scanned pages…' : 'Preparing…'}
                 </span>
                 {b.progress && <progress value={b.progress.done} max={b.progress.total} />}
               </>

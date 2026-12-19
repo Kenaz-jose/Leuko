@@ -101,7 +101,7 @@ def parse_pdf(path: str | Path) -> ParsedBook:
     with_text = sum(p.has_text for p in pages)
     if with_text < max(1, int(0.1 * len(pages))):
         raise NoTextLayerError(
-            "This PDF looks scanned (no text layer). OCR is not supported yet."
+            "No readable text found, even after OCR. Try a clearer scan of the book."
         )
 
     return ParsedBook(

@@ -8,6 +8,7 @@ from pathlib import Path
 from app.core.errors import StudyAssistantError
 from app.index.vector_store import build_index
 from app.ingest.chunker import chunk_book
+from app.ingest.ocr import make_searchable
 from app.ingest.outline import build_outline, save_outline
 from app.ingest.parser import parse_pdf
 from app.vault.books import books_root, read_meta, write_meta
@@ -17,6 +18,15 @@ PROGRESS: dict[str, dict] = {}      # book id -> {"done": n, "total": n}, only w
 
 _LOCK = threading.Lock()
 ACTIVE: set[str] = set()
+
+
+def _ocr(book_dir: Path, book_id: str, stage) -> bool:
+    """Scanned book: read it with OCR first. True if a searchable copy was made."""
+    return make_searchable(
+        book_dir,
+        lambda done, total: PROGRESS.__setitem__(book_id, {"done": done, "total": total}),
+        on_start=lambda: stage("ocr"),
+    )
 
 
 def ingest_book(book_dir: Path) -> None:
@@ -35,6 +45,8 @@ def ingest_book(book_dir: Path) -> None:
 
     try:
         stage("parsing")
+        if _ocr(book_dir, book_id, stage):
+            stage("parsing")
         book = parse_pdf(pdf)
         chunks = chunk_book(book)
         index_dir.mkdir(exist_ok=True)
@@ -70,7 +82,7 @@ def resume_unfinished() -> None:
         if not (d / "book.json").exists():
             continue
         status = read_meta(d).get("status")
-        interrupted = status in ("ingesting", "parsing", "embedding")
+        interrupted = status in ("ingesting", "parsing", "ocr", "embedding")
         index_missing = status == "ready" and not (d / ".index" / "chunks.lance").exists()
         if interrupted or index_missing:
             ingest_book(d)
