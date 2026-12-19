@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { type Concept, getConcept, saveConcept } from '../api/client'
 
+const short = (c = '') => (/^ch(\d+)/.exec(c) ? `Ch ${Number(/^ch(\d+)/.exec(c)![1])}` : c)
+
 export default function ConceptChips({ bookId, names }: { bookId: string; names: string[] }) {
   const [name, setName] = useState('')
   const [data, setData] = useState<Concept | null>(null)
@@ -56,9 +58,17 @@ export default function ConceptChips({ bookId, names }: { bookId: string; names:
               Link it to
               <select value={linkTo} onChange={(e) => setLinkTo(e.target.value)}>
                 <option value="">No new link</option>
-                {data.others.map((o) => <option key={o}>{o}</option>)}
+                {data.others.map((o) => <option key={o} value={o}>{o} ({short(data.chapters[o])})</option>)}
               </select>
             </label>
+          )}
+          {data.suggested.length > 0 && !linkTo && (
+            <p className="terms">
+              <span className="meta">May connect to</span>
+              {data.suggested.map((o) => (
+                <button key={o} className="chip" onClick={() => setLinkTo(o)}>{o} · {short(data.chapters[o])}</button>
+              ))}
+            </p>
           )}
           {linkTo && (
             <label>
@@ -66,7 +76,7 @@ export default function ConceptChips({ bookId, names }: { bookId: string; names:
               <textarea rows={2} maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} />
             </label>
           )}
-          <button onClick={save} disabled={status === 'Saving…' || words.trim().length < 10}>Save</button>
+          <button onClick={save} disabled={status === 'Saving…' || words.trim().length < 10 || (!!linkTo && why.trim().length < 5)}>Save</button>
           {data.question && <p className="feedback">{data.question}</p>}
         </div>
       )}

@@ -145,6 +145,8 @@ export interface Concept {
   links: string
   question: string
   others: string[]
+  chapters: Record<string, string>
+  suggested: string[]
 }
 
 export const getConcept = (bookId: string, name: string) =>
