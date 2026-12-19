@@ -28,3 +28,20 @@
 .form label { display: grid; gap: 4px; font-weight: 600; }
 .form input, .form select { padding: 6px 8px; font: inherit; font-weight: 400; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* chapter notes page */
+.notes-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 16px; }
+.chapter-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.chapter-item { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid #8884; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.chapter-item.active { border-color: currentColor; background: #8881; }
+.chapter-item small { display: block; opacity: 0.7; margin-top: 2px; }
+.tabs { display: flex; gap: 8px; margin: 14px 0; }
+.tab { padding: 4px 12px; border: 1px solid #8884; border-radius: 999px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.tab.active { border-color: currentColor; background: #8882; }
+.note-card { border-left: 3px solid #8886; padding-left: 12px; margin: 16px 0; }
+.note-card h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.note-card blockquote { margin: 6px 0; font-style: italic; opacity: 0.85; font-size: 0.9rem; }
+.progress-row { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+.progress-row progress { width: 240px; }
+.meta-line { opacity: 0.7; font-size: 0.85rem; margin: 6px 0 0; }
+@media (max-width: 800px) { .notes-layout { grid-template-columns: 1fr; } }

@@ -11,11 +11,15 @@ from app.api import books, study
 from app.core.errors import EmbeddingError, LLMError, StudyAssistantError
 from app.ingest.pipeline import resume_unfinished
 from app.api import books, settings as settings_api, study
+from app.api import chapter_notes
 from app.core.user_settings import apply_saved_settings
+from app.config import settings
+from app.vault.graph_colors import sync_quietly
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     apply_saved_settings()
+    sync_quietly(settings.vault_dir)
     threading.Thread(target=resume_unfinished, daemon=True).start()
     yield
 
@@ -30,6 +34,7 @@ app.add_middleware(
 app.include_router(books.router)
 app.include_router(study.router)
 app.include_router(settings_api.router)
+app.include_router(chapter_notes.router)
 
 @app.exception_handler(StudyAssistantError)
 async def study_assistant_error(_: Request, exc: StudyAssistantError):

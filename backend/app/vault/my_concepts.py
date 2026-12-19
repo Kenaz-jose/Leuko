@@ -12,6 +12,7 @@ from app.vault.chapters import (GENERAL, add_to_hub, chapter_for, chapter_of, co
                                 find_concept, link)
 from app.vault.concepts import record_doubt
 from app.vault.notes import list_doubt_notes
+from app.vault.schema import fm_lines
 
 ASKED = "Asked about in"
 SUGGEST_MIN = 0.5      # cosine similarity; raise it if suggestions feel random, lower it if too few appear
@@ -99,7 +100,8 @@ def save_concept(book_dir: Path, name: str, words: str, link_to: str, why: str) 
         head, body = _sections(path.read_text(encoding="utf-8"))
     else:
         book = json.dumps(read_meta(book_dir)["id"])
-        head, body = f"---\ntype: concept\nname: {json.dumps(title)}\nbook: {book}\n---\n\n# {title}\n\n", {}
+        extra = "\n".join(fm_lines("concept", chapter_of(path)))
+        head, body = f"---\ntype: concept\nname: {json.dumps(title)}\n{extra}\nbook: {book}\n---\n\n# {title}\n\n", {}
 
     body["In my words"] = "\n".join(f"> {line}" for line in words.strip().splitlines())
     bridge = ""

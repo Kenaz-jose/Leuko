@@ -14,6 +14,7 @@ from app.vault.books import read_meta
 from app.vault.chapters import (add_to_hub, chapter_for, chapter_of, doubt_files,
                                 find_concept, link)
 from app.vault.concepts import record_doubt, resolve_concepts
+from app.vault.schema import fm_lines
 
 def _yaml(value) -> str:
     # JSON strings, numbers, true/false and null are all valid YAML, and the
@@ -146,6 +147,7 @@ def save_doubt_note(book_dir: Path, result: dict) -> Path:
         "---",
         f"id: {_yaml(uuid.uuid4().hex[:8])}",
         "type: doubt",
+        *fm_lines("doubt", chapter),
         f"book: {_yaml(meta['id'])}",
         f"book_title: {_yaml(meta['title'])}",
         f"pdf_page: {_yaml(page)}",

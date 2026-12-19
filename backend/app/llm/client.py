@@ -19,7 +19,8 @@ CLOUD_KEY_ENV = {
     "gemini": "GEMINI_API_KEY",
 }
 
-def complete(messages: list[dict], model: str | None = None, timeout: int | None = None) -> str:
+def complete(messages: list[dict], model: str | None = None, timeout: int | None = None,
+             max_tokens: int | None = None) -> str:
     model = model or settings.chat_model
     provider = provider_of(model)
     kwargs: dict = {}
@@ -36,6 +37,8 @@ def complete(messages: list[dict], model: str | None = None, timeout: int | None
         elif provider in CLOUD_KEY_ENV and not os.environ.get(CLOUD_KEY_ENV[provider]):
             raise LLMError(f"No API key saved for {provider}. Add one in Settings.")
 
+    if max_tokens:
+        kwargs["max_tokens"] = max_tokens   # a rambling model cannot run for minutes
     wait = timeout or settings.llm_timeout
     try:
         resp = litellm.completion(

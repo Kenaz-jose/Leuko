@@ -4,8 +4,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import yaml
+
 from app.core.ids import slugify
 from app.ingest.outline import OutlineEntry, load_outline
+from app.vault.graph_colors import sync_quietly
+from app.vault.schema import fm_lines
 
 GENERAL = "general"
 
@@ -55,11 +59,27 @@ def concept_files(book_dir: Path) -> list[Path]:
 
 def find_concept(book_dir: Path, slug: str) -> Path | None:
     """One note per concept in the whole book; "dielectrics" reuses "dielectric"."""
-    notes = {p.stem: p for p in concept_files(book_dir)}
-    for candidate in (slug, slug + "s", slug[:-1] if slug.endswith("s") else slug):
+    files = concept_files(book_dir)
+    notes = {p.stem: p for p in files}
+    candidates = (slug, slug + "s", slug[:-1] if slug.endswith("s") else slug)
+    for candidate in candidates:
         if candidate in notes:
             return notes[candidate]
+    # a merged duplicate lives on as an alias of the note that absorbed it
+    for p in files:
+        names = _alias_slugs(p)
+        if any(c in names for c in candidates):
+            return p
     return None
+
+
+def _alias_slugs(path: Path) -> list[str]:
+    try:
+        m = re.match(r"\A---\r?\n(.*?)\r?\n---", path.read_text(encoding="utf-8"), re.DOTALL)
+        aliases = (yaml.safe_load(m.group(1)) or {}).get("aliases") if m else None
+    except (OSError, yaml.YAMLError, AttributeError):
+        return []
+    return [slugify(str(a)) for a in aliases] if isinstance(aliases, list) else []
 
 
 def chapter_of(note: Path) -> str:
@@ -74,7 +94,11 @@ def add_to_hub(book_dir: Path, note: Path, label: str) -> None:
     """The chapter's hub note links its own notes, which draws the cluster in Obsidian."""
     name = chapter_of(note)
     hub = book_dir / "chapters" / name / f"{name}.md"
-    text = hub.read_text(encoding="utf-8") if hub.exists() else f"---\ntype: chapter\n---\n\n# {name}\n\n"
+    header = "\n".join(fm_lines("chapter", name))
+    new_chapter = not hub.exists()
+    text = hub.read_text(encoding="utf-8") if hub.exists() else f"---\ntype: chapter\n{header}\n---\n\n# {name}\n\n"
     line = f"- {link(book_dir, note, label)}"
     if f"/{note.parent.name}/{note.stem}|" not in text:
         hub.write_text(text + line + "\n", encoding="utf-8")
+    if new_chapter:                                   # a new chapter gets its graph colour
+        sync_quietly(book_dir.parent.parent)

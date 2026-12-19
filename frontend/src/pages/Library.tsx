@@ -1,6 +1,6 @@
 import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { type Book, getBook, listBooks, uploadBook } from '../api/client'
+import { type Book, type Shelf, getBook, listBooks, setShelf, uploadBook } from '../api/client'
 
 const BUSY = ['ingesting', 'parsing', 'ocr', 'embedding']
 
@@ -48,13 +48,39 @@ export default function Library() {
     setNotice(null)
     try {
       const book = await uploadBook(file)
-      if (book.duplicate) setNotice(`"${book.title}" is already in your library.`)
+      if (book.duplicate) {
+        setNotice(
+          book.shelf === 'completed'
+            ? `"${book.title}" is already in your library, under Completed.`
+            : `"${book.title}" is already in your library.`,
+        )
+      }
       await refresh()
     } catch (err) {
       setError((err as Error).message)
     } finally {
       setUploading(false)
     }
+  }
+
+  // Only a label changes: the PDF, notes and index stay where they are.
+  async function moveTo(book: Book, shelf: Shelf) {
+    setError(null)
+    try {
+      const updated = await setShelf(book.id, shelf)
+      setBooks((prev) => prev.map((b) => (b.id === book.id ? { ...b, shelf: updated.shelf } : b)))
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
+  const reading = books.filter((b) => (b.shelf ?? 'reading') === 'reading')
+  const completed = books.filter((b) => b.shelf === 'completed')
+
+  function progressText(b: Book) {
+    if (b.progress && b.status === 'ocr') return `Reading scanned pages… ${b.progress.done} of ${b.progress.total}`
+    if (b.status === 'embedding' && b.progress) return `Indexing… ${b.progress.done} of ${b.progress.total}`
+    return b.status === 'ocr' ? 'Reading scanned pages…' : 'Preparing…'
   }
 
   return (
@@ -69,24 +95,29 @@ export default function Library() {
       {notice && <p className="notice">{notice}</p>}
       {error && <p className="error">{error}</p>}
       {books.length === 0 && !error && <p>No books yet. Add a PDF to start.</p>}
+      {books.length > 0 && reading.length === 0 && (
+        <p>Every book is marked completed. Add a PDF, or restore one from Completed below.</p>
+      )}
 
       <ul className="books">
-        {books.map((b) => (
+        {reading.map((b) => (
           <li key={b.id}>
             <strong>{b.title}</strong>
             {b.pdf_pages && <span className="meta">{b.pdf_pages} pages</span>}
 
-            {b.status === 'ready' && <Link to={`/read/${b.id}`}>Open</Link>}
+            {b.status === 'ready' && (
+              <>
+                <Link to={`/read/${b.id}`}>Open</Link>
+                <Link to={`/notes/${b.id}`}>Chapter notes</Link>
+                <button onClick={() => moveTo(b, 'completed')} title="Hide this book from the shelf. Nothing is deleted.">
+                  Mark as completed
+                </button>
+              </>
+            )}
 
             {BUSY.includes(b.status) && (
               <>
-                <span className="meta">
-                  {b.progress && b.status === 'ocr'
-                    ? `Reading scanned pages… ${b.progress.done} of ${b.progress.total}`
-                    : b.status === 'embedding' && b.progress
-                      ? `Indexing… ${b.progress.done} of ${b.progress.total}`
-                      : b.status === 'ocr' ? 'Reading scanned pages…' : 'Preparing…'}
-                </span>
+                <span className="meta">{progressText(b)}</span>
                 {b.progress && <progress value={b.progress.done} max={b.progress.total} />}
               </>
             )}
@@ -95,6 +126,23 @@ export default function Library() {
           </li>
         ))}
       </ul>
+
+      {completed.length > 0 && (
+        <details className="completed">
+          <summary>Completed ({completed.length})</summary>
+          <ul className="books">
+            {completed.map((b) => (
+              <li key={b.id}>
+                <strong>{b.title}</strong>
+                {b.pdf_pages && <span className="meta">{b.pdf_pages} pages</span>}
+                {b.status === 'ready' && <Link to={`/read/${b.id}`}>Open</Link>}
+                {b.status === 'ready' && <Link to={`/notes/${b.id}`}>Chapter notes</Link>}
+                <button onClick={() => moveTo(b, 'reading')}>Restore</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </main>
   )
 }

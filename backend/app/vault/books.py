@@ -29,8 +29,29 @@ def _book_dirs() -> list[Path]:
     return [d for d in sorted(books_root().iterdir()) if (d / "book.json").exists()]
 
 
+SHELVES = ("reading", "completed")
+
+
+def with_shelf(meta: dict) -> dict:
+    """Books made before shelves existed count as "reading"."""
+    shelf = meta.get("shelf")
+    return {**meta, "shelf": shelf if shelf in SHELVES else "reading"}
+
+
+def set_shelf(book_dir: Path, shelf: str) -> dict:
+    """Move a book between the reading shelf and the completed shelf.
+    Only a label changes: the PDF, notes and index are never touched."""
+    if shelf not in SHELVES:
+        raise ValueError(f"shelf must be one of {SHELVES}")
+    meta = read_meta(book_dir)
+    meta["shelf"] = shelf
+    meta["shelf_changed_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    write_meta(book_dir, meta)
+    return with_shelf(meta)
+
+
 def list_books() -> list[dict]:
-    return [read_meta(d) for d in _book_dirs()]
+    return [with_shelf(read_meta(d)) for d in _book_dirs()]
 
 
 def find_book_dir(book_id: str) -> Path | None:

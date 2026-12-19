@@ -1,9 +1,12 @@
 export type BookStatus = 'ingesting' | 'parsing' | 'ocr' | 'embedding' | 'ready' | 'error'
 
+export type Shelf = 'reading' | 'completed'
+
 export interface Book {
   id: string
   title: string
   status: BookStatus
+  shelf?: Shelf
   pdf_pages?: number
   chunk_count?: number
   error?: string
@@ -34,6 +37,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const listBooks = () => request<Book[]>('/books')
 export const getBook = (id: string) => request<Book>(`/books/${id}`)
+
+export const setShelf = (id: string, shelf: Shelf) =>
+  request<Book>(`/books/${id}/shelf`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ shelf }),
+  })
 
 export function uploadBook(file: File) {
   const form = new FormData()

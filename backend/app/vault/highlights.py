@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 
 from app.vault.chapters import add_to_hub, chapter_for
+from app.vault.schema import fm_lines
 
 _LOCK = threading.Lock()
 _BLOCK = re.compile(
@@ -36,7 +37,8 @@ def _read(path: Path) -> list[dict]:
 
 def _write(path: Path, chapter: str, items: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    parts = [f"---\ntype: highlights\nchapter: {chapter}\n---\n\n# Highlights\n"]
+    extra = "\n".join(fm_lines("highlights", chapter))
+    parts = [f"---\ntype: highlights\n{extra}\n---\n\n# Highlights\n"]
     for h in sorted(items, key=lambda h: h["pdf_page"]):
         block = f"\n### pdf {h['pdf_page']} · printed {h['printed_page'] or '?'} ^h-{h['id']}\n> {h['quote']}\n"
         if h["note"]:
