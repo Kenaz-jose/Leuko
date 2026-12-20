@@ -1,0 +1,22 @@
+/* Video reader. Uses only translucent colours so it follows the app's light/dark theme. */
+.video-pane { display: flex; flex-direction: column; min-height: 0; background: #8881; }
+.player-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 55%; background: #000; flex: none; }
+.player-wrap > div, .player-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; }
+.player-error { padding: 12px 16px; }
+.transcript-bar { display: flex; align-items: center; gap: 12px; padding: 6px 16px; border-bottom: 1px solid #8884; flex: none; }
+.transcript-bar .grow { flex: 1; }
+.transcript { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 24px; }
+.t-seg-head { display: flex; gap: 8px; align-items: baseline; margin: 14px 0 4px; font-size: 0.8em; opacity: 0.7; cursor: pointer; background: none; border: 0; padding: 0; color: inherit; font-family: inherit; }
+.t-seg-head:hover { opacity: 1; text-decoration: underline; }
+.t-line { display: inline; cursor: pointer; padding: 1px 2px; border-radius: 3px; line-height: 1.7; }
+.t-line:hover { background: #8882; }
+.t-line.active { background: #f5b80055; box-shadow: 0 0 0 1px #f5b80088; }
+.t-note { margin: 0; padding: 6px 16px; font-size: 0.85em; opacity: 0.8; border-bottom: 1px solid #8884; }
+.chapter-list { list-style: none; margin: 0; padding: 8px 16px; overflow: auto; }
+.chapter-list li { margin: 2px 0; }
+.chapter-list button { width: 100%; text-align: left; display: flex; gap: 10px; padding: 6px 8px; border-radius: 4px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.chapter-list button:hover { background: #8882; }
+.chapter-list button.current { background: #f5b80033; font-weight: 600; }
+.chapter-list .ts { opacity: 0.7; min-width: 56px; font-variant-numeric: tabular-nums; }
+.video-reader .side-pane .tab-body:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+@media (max-width: 900px) { .video-reader .reader-body { grid-template-columns: 1fr; grid-template-rows: 60% 40%; } }

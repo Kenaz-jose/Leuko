@@ -45,14 +45,24 @@ def ingest_book(book_dir: Path) -> None:
 
     try:
         stage("parsing")
-        if _ocr(book_dir, book_id, stage):
+        if meta.get("kind") != "video" and _ocr(book_dir, book_id, stage):
             stage("parsing")
-        book = parse_pdf(pdf)
-        chunks = chunk_book(book)
         index_dir.mkdir(exist_ok=True)
-        save_outline(build_outline(pdf, book), index_dir)
+        if meta.get("kind") == "video":
+            # a video is a book whose pages are ~1 minute transcript segments
+            from app.ingest.video_pipeline import get_transcript, transcript_chunks
+            transcript = get_transcript(book_dir, meta)
+            chunks = transcript_chunks(transcript, meta["id"])
+            page_count = len(transcript.segments)
+            extra = {"duration": transcript.duration, "video_id": transcript.video_id}
+        else:
+            book = parse_pdf(pdf)
+            chunks = chunk_book(book)
+            save_outline(build_outline(pdf, book), index_dir)
+            page_count = book.page_count
+            extra = {}
 
-        stage("embedding", pdf_pages=book.page_count, chunk_count=len(chunks))
+        stage("embedding", pdf_pages=page_count, chunk_count=len(chunks), **extra)
         build_index(
             chunks, index_dir,
             on_progress=lambda done, total: PROGRESS.__setitem__(book_id, {"done": done, "total": total}),

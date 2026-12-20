@@ -15,6 +15,7 @@ from app.api import chapter_notes
 from app.core.user_settings import apply_saved_settings
 from app.config import settings
 from app.vault.graph_colors import sync_quietly
+from app.api import books, settings as settings_api, study, videos
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -35,6 +36,7 @@ app.include_router(books.router)
 app.include_router(study.router)
 app.include_router(settings_api.router)
 app.include_router(chapter_notes.router)
+app.include_router(videos.router)
 
 @app.exception_handler(StudyAssistantError)
 async def study_assistant_error(_: Request, exc: StudyAssistantError):

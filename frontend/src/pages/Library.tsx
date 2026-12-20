@@ -1,8 +1,12 @@
 import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { type Book, type Shelf, getBook, listBooks, setShelf, uploadBook } from '../api/client'
+import { type Book, type Shelf, addVideo, getBook, listBooks, setShelf, uploadBook, uploadSubtitles } from '../api/client'
 
 const BUSY = ['ingesting', 'parsing', 'ocr', 'embedding']
+
+const isVideo = (b: Book) => b.kind === 'video'
+const openPath = (b: Book) => (isVideo(b) ? `/watch/${b.id}` : `/read/${b.id}`)
+const minutes = (s?: number) => (s ? `${Math.max(1, Math.round(s / 60))} min` : '')
 
 export default function Library() {
   const [books, setBooks] = useState<Book[]>([])
@@ -10,6 +14,10 @@ export default function Library() {
   const [notice, setNotice] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  const subsInput = useRef<HTMLInputElement>(null)
+  const subsFor = useRef<string | null>(null)
+  const [link, setLink] = useState('')
+  const [addingVideo, setAddingVideo] = useState(false)
 
   const refresh = useCallback(async () => {
     try {
@@ -63,6 +71,38 @@ export default function Library() {
     }
   }
 
+  async function onAddVideo() {
+    const url = link.trim()
+    if (!url || addingVideo) return
+    setAddingVideo(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const video = await addVideo(url)
+      if (video.duplicate) setNotice(`"${video.title}" is already in your library.`)
+      setLink('')
+      await refresh()
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setAddingVideo(false)
+    }
+  }
+
+  async function onSubtitles(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    const id = subsFor.current
+    if (!file || !id) return
+    setError(null)
+    try {
+      await uploadSubtitles(id, file)
+      await refresh()
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
   // Only a label changes: the PDF, notes and index stay where they are.
   async function moveTo(book: Book, shelf: Shelf) {
     setError(null)
@@ -92,9 +132,24 @@ export default function Library() {
         {uploading ? 'Uploading…' : 'Add a PDF'}
       </button>
 
+      <input ref={subsInput} type="file" accept=".srt,.vtt" hidden onChange={onSubtitles} />
+      <div className="row" style={{ margin: '12px 0' }}>
+        <input
+          type="url"
+          value={link}
+          placeholder="Paste a YouTube link"
+          style={{ minWidth: 280 }}
+          onChange={(e) => setLink(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && onAddVideo()}
+        />
+        <button onClick={onAddVideo} disabled={addingVideo || !link.trim()}>
+          {addingVideo ? 'Adding…' : 'Add a video'}
+        </button>
+      </div>
+
       {notice && <p className="notice">{notice}</p>}
       {error && <p className="error">{error}</p>}
-      {books.length === 0 && !error && <p>No books yet. Add a PDF to start.</p>}
+      {books.length === 0 && !error && <p>No books yet. Add a PDF or paste a YouTube link to start.</p>}
       {books.length > 0 && reading.length === 0 && (
         <p>Every book is marked completed. Add a PDF, or restore one from Completed below.</p>
       )}
@@ -102,13 +157,15 @@ export default function Library() {
       <ul className="books">
         {reading.map((b) => (
           <li key={b.id}>
-            <strong>{b.title}</strong>
-            {b.pdf_pages && <span className="meta">{b.pdf_pages} pages</span>}
+            <strong>{isVideo(b) ? '▶ ' : ''}{b.title}</strong>
+            {isVideo(b)
+              ? b.duration ? <span className="meta">{minutes(b.duration)}</span> : null
+              : b.pdf_pages && <span className="meta">{b.pdf_pages} pages</span>}
 
             {b.status === 'ready' && (
               <>
-                <Link to={`/read/${b.id}`}>Open</Link>
-                <Link to={`/notes/${b.id}`}>Chapter notes</Link>
+                <Link to={openPath(b)}>Open</Link>
+                {!isVideo(b) && <Link to={`/notes/${b.id}`}>Chapter notes</Link>}
                 <button onClick={() => moveTo(b, 'completed')} title="Hide this book from the shelf. Nothing is deleted.">
                   Mark as completed
                 </button>
@@ -123,6 +180,11 @@ export default function Library() {
             )}
 
             {b.status === 'error' && <span className="error">{b.error ?? 'Something went wrong.'}</span>}
+            {b.status === 'error' && isVideo(b) && (
+              <button onClick={() => { subsFor.current = b.id; subsInput.current?.click() }}>
+                Upload subtitles (.srt / .vtt)
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -133,10 +195,12 @@ export default function Library() {
           <ul className="books">
             {completed.map((b) => (
               <li key={b.id}>
-                <strong>{b.title}</strong>
-                {b.pdf_pages && <span className="meta">{b.pdf_pages} pages</span>}
-                {b.status === 'ready' && <Link to={`/read/${b.id}`}>Open</Link>}
-                {b.status === 'ready' && <Link to={`/notes/${b.id}`}>Chapter notes</Link>}
+                <strong>{isVideo(b) ? '▶ ' : ''}{b.title}</strong>
+                {isVideo(b)
+                  ? b.duration ? <span className="meta">{minutes(b.duration)}</span> : null
+                  : b.pdf_pages && <span className="meta">{b.pdf_pages} pages</span>}
+                {b.status === 'ready' && <Link to={openPath(b)}>Open</Link>}
+                {b.status === 'ready' && !isVideo(b) && <Link to={`/notes/${b.id}`}>Chapter notes</Link>}
                 <button onClick={() => moveTo(b, 'reading')}>Restore</button>
               </li>
             ))}

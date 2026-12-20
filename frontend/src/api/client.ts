@@ -12,6 +12,9 @@ export interface Book {
   error?: string
   progress?: { done: number; total: number } | null
   duplicate?: boolean
+  kind?: 'pdf' | 'video'
+  video_id?: string
+  duration?: number
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -193,3 +196,52 @@ export const saveHighlightNote = (bookId: string, id: string, note: string) =>
 
 export const removeHighlight = (bookId: string, id: string) =>
   request<{ ok: boolean }>(`/books/${bookId}/highlights/${id}`, { method: 'DELETE' })
+
+
+// ---- videos ----
+
+export interface TranscriptCue {
+  start: number
+  end: number
+  text: string
+}
+
+export interface TranscriptSegment {
+  n: number
+  start: number
+  end: number
+  label: string
+  text: string
+  cues?: TranscriptCue[]
+}
+
+export interface TranscriptChapter {
+  title: string
+  start: number
+  first_segment: number
+  last_segment: number
+  source: 'youtube' | 'auto'
+}
+
+export interface Transcript {
+  video_id: string | null
+  title: string
+  url: string | null
+  language: string
+  generated: boolean
+  source: 'youtube-captions' | 'subtitle-file'
+  duration: number
+  segments: TranscriptSegment[]
+  chapters: TranscriptChapter[]
+}
+
+export const addVideo = (url: string) =>
+  request<Book>('/videos', { method: 'POST', ...jsonBody({ url }) })
+
+export function uploadSubtitles(bookId: string, file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return request<Book>(`/videos/${bookId}/subtitles`, { method: 'POST', body: form })
+}
+
+export const getTranscript = (bookId: string) => request<Transcript>(`/books/${bookId}/transcript`)
