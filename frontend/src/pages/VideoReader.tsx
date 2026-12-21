@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { type Book, type Transcript, getBook, getTranscript } from '../api/client'
 import ChatPanel from '../components/ChatPanel'
 import '../video.css'
@@ -100,6 +100,8 @@ const TranscriptLine = memo(function TranscriptLine(props: {
 
 export default function VideoReader() {
   const { bookId = '' } = useParams()
+  const [params] = useSearchParams()
+  const startAt = Number(params.get('t')) || 0 // links from a collection answer open at that second
   const [book, setBook] = useState<Book | null>(null)
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -153,6 +155,9 @@ export default function VideoReader() {
           videoId,
           playerVars: { cc_load_policy: 1, rel: 0, playsinline: 1, origin: window.location.origin },
           events: {
+            onReady: (e: { target: YTPlayer }) => {
+              if (startAt > 0) e.target.seekTo(startAt, true)
+            },
             onError: (e: { data: number }) =>
               setPlayerError(
                 e.data === 101 || e.data === 150
@@ -165,10 +170,19 @@ export default function VideoReader() {
       .catch((e: Error) => setPlayerError(e.message))
     return () => {
       cancelled = true
-      playerRef.current?.destroy()
+      // the YouTube player only gets its methods once it is ready, so leaving early has nothing to destroy
+      const p = playerRef.current
+      if (p && typeof p.destroy === 'function') {
+        try {
+          p.destroy()
+        } catch {
+          // the iframe is already gone
+        }
+      }
       playerRef.current = null
       slot.remove()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transcript?.video_id])
 
   // Follow the video: ask the player for its time 4 times a second, re-render only when the line changes.

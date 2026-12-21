@@ -15,6 +15,7 @@ export interface Book {
   kind?: 'pdf' | 'video'
   video_id?: string
   duration?: number
+  collection_id?: string | null
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -245,3 +246,93 @@ export function uploadSubtitles(bookId: string, file: File) {
 }
 
 export const getTranscript = (bookId: string) => request<Transcript>(`/books/${bookId}/transcript`)
+
+
+// ---- collections ----
+
+export interface Collection {
+  id: string
+  name: string
+  created_at: string
+  material_count: number
+}
+
+export interface CollectionDetail extends Collection {
+  members: Book[]
+}
+
+export interface CollectionSource {
+  number: number
+  book_id: string
+  book_title: string
+  kind: 'pdf' | 'video'
+  pdf_page: number // the segment number for a video
+  label: string // "346" or "12:34"
+  start: number | null // seconds, videos only
+  url: string | null
+  text: string
+  quote: string
+  verified: boolean
+}
+
+export interface CollectionAnswer {
+  question: string
+  answer: string
+  covered: boolean
+  sources: CollectionSource[]
+  verified: boolean
+  reason: 'no_evidence' | 'quote_not_found' | null
+  warnings: string[]
+  retrieved: { number: number; book_title: string; label: string; kind: 'pdf' | 'video'; distance: number; preview: string }[]
+  unmatched_quotes: string[]
+  queries: string[]
+  notes_error?: string | null
+  uncited_sentences: string[]
+  concepts: string[]
+  note: string | null
+}
+
+export const listCollections = () => request<Collection[]>('/collections')
+export const getCollection = (id: string) => request<CollectionDetail>(`/collections/${id}`)
+export const createCollection = (name: string) =>
+  request<Collection>('/collections', { method: 'POST', ...jsonBody({ name }) })
+export const renameCollection = (id: string, name: string) =>
+  request<Collection>(`/collections/${id}`, { method: 'PATCH', ...jsonBody({ name }) })
+export const deleteCollection = (id: string) =>
+  request<{ ok: boolean }>(`/collections/${id}`, { method: 'DELETE' })
+export const moveToCollection = (bookId: string, collectionId: string | null) =>
+  request<Book>(`/books/${bookId}/collection`, { method: 'PUT', ...jsonBody({ collection_id: collectionId }) })
+export const refreshCollectionNotes = (id: string) =>
+  request<{ hub: string; materials: number; shared_concepts: number }>(`/collections/${id}/notes`, { method: 'POST' })
+export const askCollection = (id: string, question: string) =>
+  request<CollectionAnswer>(`/collections/${id}/doubts`, { method: 'POST', ...jsonBody({ question }) })
+
+// ---- suggested bridges ----
+
+export interface BridgeSide {
+  id: string // path of the concept note inside the vault
+  name: string
+  material: string
+  excerpt: string
+}
+
+export interface Bridge {
+  a: BridgeSide
+  b: BridgeSide
+  score: number
+}
+
+export interface BridgeResult {
+  bridges: Bridge[]
+  concept_count: number
+  material_count: number
+}
+
+export const findBridges = (id: string, minScore?: number) =>
+  request<BridgeResult>(`/collections/${id}/bridges${minScore ? `?min_score=${minScore}` : ''}`)
+export const acceptBridge = (id: string, a: string, b: string) =>
+  request<unknown>(`/collections/${id}/bridges/accept`, { method: 'POST', ...jsonBody({ a, b }) })
+export const dismissBridge = (id: string, a: string, b: string) =>
+  request<unknown>(`/collections/${id}/bridges/dismiss`, { method: 'POST', ...jsonBody({ a, b }) })
+export const undoBridge = (id: string, a: string, b: string) =>
+  request<unknown>(`/collections/${id}/bridges/undo`, { method: 'POST', ...jsonBody({ a, b }) })
