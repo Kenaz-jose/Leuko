@@ -13,3 +13,13 @@
 .bridge-sides p { margin: 4px 0 0; }
 .bridge-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
 @media (max-width: 700px) { .bridge-sides { grid-template-columns: 1fr; } }
+
+.explore .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.explore select { max-width: 340px; }
+.explore-group { margin: 12px 0; }
+.explore-note { margin: 8px 0 12px 0; }
+.explore-note p { margin: 4px 0; }
+.explore-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 12px; }
+.link-button { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; text-align: left; }
+.trail { margin: 8px 0; }
+@media (max-width: 800px) { .explore-cols { grid-template-columns: 1fr; } }

@@ -336,3 +336,45 @@ export const dismissBridge = (id: string, a: string, b: string) =>
   request<unknown>(`/collections/${id}/bridges/dismiss`, { method: 'POST', ...jsonBody({ a, b }) })
 export const undoBridge = (id: string, a: string, b: string) =>
   request<unknown>(`/collections/${id}/bridges/undo`, { method: 'POST', ...jsonBody({ a, b }) })
+
+// ---- explore connections ----
+
+export interface StartingPoint {
+  id: string
+  name: string
+  material: string
+}
+
+export interface ExploreNote {
+  id: string
+  name: string
+  material: string
+  excerpt: string
+  score: number
+  obsidian: string
+  linked: boolean
+}
+
+export interface ExplorePassage {
+  book_id: string
+  book_title: string
+  kind: 'pdf' | 'video'
+  pdf_page: number
+  label: string
+  start: number | null
+  text: string
+  distance: number
+}
+
+export interface ExploreResult {
+  start: { kind: 'concept' | 'doubt' | 'text'; id: string | null; label: string }
+  passages: ExplorePassage[]
+  concepts: ExploreNote[]
+  doubts: ExploreNote[]
+  warnings: string[]
+}
+
+export const getStartingPoints = (id: string) =>
+  request<{ concepts: StartingPoint[]; doubts: StartingPoint[] }>(`/collections/${id}/ideas`)
+export const exploreConnections = (id: string, kind: 'concept' | 'doubt' | 'text', ref: string) =>
+  request<ExploreResult>(`/collections/${id}/explore`, { method: 'POST', ...jsonBody({ kind, ref }) })

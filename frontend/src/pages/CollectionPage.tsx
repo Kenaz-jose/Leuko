@@ -2,7 +2,9 @@ import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 're
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   type Bridge, type BridgeResult, type CollectionAnswer, type CollectionDetail, type CollectionSource,
-  acceptBridge, askCollection, dismissBridge, findBridges, getCollection, refreshCollectionNotes, undoBridge,
+  type ExploreNote, type ExploreResult, type StartingPoint,
+  acceptBridge, askCollection, dismissBridge, exploreConnections, findBridges, getCollection,
+  getStartingPoints, refreshCollectionNotes, undoBridge,
 } from '../api/client'
 import MathText from '../components/MathText'
 import '../collections.css'
@@ -28,6 +30,13 @@ export default function CollectionPage() {
   const [bridgeError, setBridgeError] = useState<string | null>(null)
   const [weak, setWeak] = useState(false)
   const [decided, setDecided] = useState<Record<string, 'linked' | 'dismissed'>>({})
+  const [points, setPoints] = useState<{ concepts: StartingPoint[]; doubts: StartingPoint[] } | null>(null)
+  const [pick, setPick] = useState('')
+  const [typed, setTyped] = useState('')
+  const [explored, setExplored] = useState<ExploreResult | null>(null)
+  const [trail, setTrail] = useState<{ kind: 'concept' | 'doubt' | 'text'; ref: string; label: string }[]>([])
+  const [exploring, setExploring] = useState(false)
+  const [exploreError, setExploreError] = useState<string | null>(null)
   const nextId = useRef(1)
   const endRef = useRef<HTMLDivElement>(null)
 
@@ -77,6 +86,51 @@ export default function CollectionPage() {
     }
   }
 
+  useEffect(() => {
+    getStartingPoints(collectionId).then(setPoints).catch(() => setPoints(null))
+  }, [collectionId, turns.length])
+
+  async function go(kind: 'concept' | 'doubt' | 'text', ref: string, label: string, keepTrail = false) {
+    setExploring(true)
+    setExploreError(null)
+    try {
+      const result = await exploreConnections(collectionId, kind, ref)
+      setExplored(result)
+      if (!keepTrail) setTrail((t) => [...t, { kind, ref, label: result.start.label || label }].slice(-8))
+    } catch (e) {
+      setExploreError((e as Error).message)
+    } finally {
+      setExploring(false)
+    }
+  }
+
+  function startExplore() {
+    if (typed.trim()) return go('text', typed.trim(), typed.trim())
+    const [kind, ...rest] = pick.split('::')
+    if (kind === 'concept' || kind === 'doubt') return go(kind, rest.join('::'), '')
+    setExploreError('Pick a concept or question, or type an idea.')
+  }
+
+  function noteList(title: string, kind: 'concept' | 'doubt', notes: ExploreNote[]) {
+    return (
+      <div className="explore-col">
+        <h3>{title}</h3>
+        {notes.length === 0 && <p className="meta">Nothing close enough.</p>}
+        {notes.map((n) => (
+          <div key={n.id} className="explore-note">
+            <button className="link-button" onClick={() => go(kind, n.id, n.name)} title="Explore from this note">
+              {n.name}
+            </button>
+            <span className="meta"> · {n.material} · closeness {Math.round(n.score * 100)}%</span>
+            {n.linked && <span className="ok"> · already linked</span>}
+            <p className="source-text">{n.excerpt}…</p>
+            <a href={n.obsidian}>Open in Obsidian</a>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
   const pairKey = (b: Bridge) => `${b.a.id}||${b.b.id}`
 
   async function loadBridges(useWeak: boolean) {
@@ -110,7 +164,7 @@ export default function CollectionPage() {
     }
   }
 
-  function open(s: CollectionSource) {
+  function open(s: Pick<CollectionSource, 'kind' | 'book_id' | 'pdf_page' | 'start'>) {
     if (s.kind === 'video') {
       navigate(`/watch/${s.book_id}${s.start != null ? `?t=${Math.floor(s.start)}` : ''}`)
       return
@@ -165,6 +219,81 @@ export default function CollectionPage() {
         <button onClick={refreshNotes} title="Writes the collection note and shared-concept notes into your Obsidian vault">
           Update Obsidian notes
         </button>
+      </section>
+
+      <section className="explore">
+        <h2>Explore connections</h2>
+        <p className="meta">
+          Pick a concept or a question, or type an idea. You get the closest passages, concepts and questions from
+          every material. Click any note to follow the trail from there.
+        </p>
+        <div className="row">
+          <select value={pick} onChange={(e) => { setPick(e.target.value); setTyped('') }} disabled={!points}>
+            <option value="">Start from…</option>
+            {points && points.concepts.length > 0 && (
+              <optgroup label="Concepts">
+                {points.concepts.map((c) => (
+                  <option key={c.id} value={`concept::${c.id}`}>{c.name} · {c.material}</option>
+                ))}
+              </optgroup>
+            )}
+            {points && points.doubts.length > 0 && (
+              <optgroup label="Questions">
+                {points.doubts.map((d) => (
+                  <option key={d.id} value={`doubt::${d.id}`}>{d.name.slice(0, 70)} · {d.material}</option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+          <input
+            value={typed}
+            placeholder="or type an idea, e.g. oscillation"
+            onChange={(e) => { setTyped(e.target.value); if (e.target.value) setPick('') }}
+            onKeyDown={(e) => e.key === 'Enter' && startExplore()}
+          />
+          <button onClick={startExplore} disabled={exploring || (!pick && !typed.trim())}>
+            {exploring ? 'Looking…' : 'Explore'}
+          </button>
+        </div>
+        {exploreError && <p className="error">{exploreError}</p>}
+        {trail.length > 1 && (
+          <p className="trail meta">
+            Trail:{' '}
+            {trail.map((t, i) => (
+              <span key={`${t.ref}-${i}`}>
+                {i > 0 && ' › '}
+                <button className="link-button" onClick={() => go(t.kind, t.ref, t.label, true)}>{t.label.slice(0, 40)}</button>
+              </span>
+            ))}
+          </p>
+        )}
+        {explored && (
+          <div className="explore-results">
+            <h3>Closest to “{explored.start.label.slice(0, 80)}”</h3>
+            {explored.warnings.map((w) => <p key={w} className="warn">⚠ {w}</p>)}
+            <h3>Passages in your materials</h3>
+            {explored.passages.length === 0 && <p className="meta">No passages found.</p>}
+            {[...new Set(explored.passages.map((p) => p.book_id))].map((bookId) => {
+              const group = explored.passages.filter((p) => p.book_id === bookId)
+              return (
+                <div key={bookId} className="explore-group">
+                  <strong>{group[0].kind === 'video' ? '▶ ' : ''}{group[0].book_title}</strong>
+                  {group.map((p) => (
+                    <div key={`${p.pdf_page}-${p.text.slice(0, 20)}`} className="explore-note">
+                      <span className="meta">{p.kind === 'video' ? `at ${p.label}` : `p. ${p.label}`} </span>
+                      <button onClick={() => open(p)}>{p.kind === 'video' ? 'Watch here' : 'Go to page'}</button>
+                      <p className="source-text">{p.text}</p>
+                    </div>
+                  ))}
+                </div>
+              )
+            })}
+            <div className="explore-cols">
+              {noteList('Concept notes', 'concept', explored.concepts)}
+              {noteList('Related questions', 'doubt', explored.doubts)}
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="bridges">

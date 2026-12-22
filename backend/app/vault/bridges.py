@@ -113,9 +113,9 @@ def _pair(a: str, b: str) -> str:
     return "||".join(sorted([a, b]))
 
 
-def _attach_vectors(collection_id: str, items: list[Item]) -> None:
+def _attach_vectors(collection_id: str, items: list[Item], filename: str = "concept_vectors.json") -> None:
     """Embed only notes that are new or edited; everything else comes from the cache."""
-    cache_file = _state_dir(collection_id) / "concept_vectors.json"
+    cache_file = _state_dir(collection_id) / filename
     cache = _load(cache_file, {})
     if cache.get("model") != settings.embedding_model:
         cache = {"model": settings.embedding_model, "items": {}}

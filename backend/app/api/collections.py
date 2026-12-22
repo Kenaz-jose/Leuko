@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from app.agents.collection_doubt import answer_collection_doubt
 from app.api.deps import get_book_dir
 from app.vault.books import read_meta, with_shelf
+from app.vault.ideas import explore, list_starting_points
 from app.vault.bridges import accept_bridge, dismiss_bridge, find_bridges, undo_bridge, MIN_SCORE
 from app.vault.collections import (
     create_collection, delete_collection, find_collection_dir, list_collections, member_dirs,
@@ -29,6 +30,11 @@ class MoveBody(BaseModel):
 class PairBody(BaseModel):
     a: str = Field(min_length=1, max_length=500)
     b: str = Field(min_length=1, max_length=500)
+
+
+class ExploreBody(BaseModel):
+    kind: str = Field(pattern="^(concept|doubt|text)$")
+    ref: str = Field(min_length=1, max_length=1000)
 
 
 class QuestionBody(BaseModel):
@@ -120,3 +126,15 @@ def bridge_dismiss(collection_id: str, body: PairBody):
 def bridge_undo(collection_id: str, body: PairBody):
     _get(collection_id)
     return undo_bridge(collection_id, body.a, body.b)
+
+
+@router.get("/collections/{collection_id}/ideas")
+def ideas(collection_id: str):
+    _get(collection_id)
+    return list_starting_points(collection_id)
+
+
+@router.post("/collections/{collection_id}/explore")
+def explore_connections(collection_id: str, body: ExploreBody):
+    _get(collection_id)
+    return explore(collection_id, body.kind, body.ref)
