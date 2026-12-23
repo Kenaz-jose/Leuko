@@ -5,9 +5,6 @@ import ConceptChips from './ConceptChips'
 import MathText from './MathText'
 import RelatedDoubtLink from './RelatedDoubts'
 
-// keep in step with _SIMPLE in backend/app/agents/simple.py
-const SIMPLE = /\b(simpler|simply|simplify|simplified|(easy|simple|plain|layman'?s?) (words?|terms?|way|english|language)|easier|(don'?t|do not|didn'?t|did not|can'?t|cannot|not able to) (quite )?(understand|get (it|this|that))|confus(ed|ing)|eli5)\b/i
-
 interface Turn {
   id: number
   question: string
@@ -33,8 +30,6 @@ export default function ChatPanel({ bookId, page, onGoToPage, openId, onOpen, on
   const [turns, setTurns] = useState<Turn[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
-  const [pending, setPending] = useState<{ question: string; page: number } | null>(null)
-  const [guess, setGuess] = useState('')
   const nextId = useRef(1)
   const endRef = useRef<HTMLDivElement>(null)
 
@@ -71,7 +66,7 @@ export default function ChatPanel({ bookId, page, onGoToPage, openId, onOpen, on
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [turns, openId, pending])
+  }, [turns, openId])
 
   useEffect(() => {
     onHistory?.(turns.map(({ id, question, page }) => ({ id, question, page })))
@@ -79,34 +74,25 @@ export default function ChatPanel({ bookId, page, onGoToPage, openId, onOpen, on
 
   function start() {
     const question = input.trim()
-    if (!question || busy || pending) return
-    setGuess('')
+    if (!question || busy) return
     setInput('')
-    // someone who is stuck gets the explanation straight away, without "What do you think?"
-    if (SIMPLE.test(question)) void run(question, page)
-    else setPending({ question, page })
+    void run(question, page)
     if (dock) {
       setBoxOpen(false)
       onAsked?.()
     }
   }
 
-  function send(withGuess: boolean) {
-    if (!pending || busy) return
-    setPending(null)
-    void run(pending.question, pending.page, withGuess ? guess.trim() : undefined)
-  }
-
-  async function run(question: string, asked: number, mine?: string) {
+  async function run(question: string, asked: number) {
     // lets "explain it more simply" know what "it" is
     const last = turns[turns.length - 1]
     const previous = last && last.id > 0 && last.page === asked ? last.question : undefined
     const id = nextId.current++
-    setTurns((t) => [...t, { id, question, page: asked, guess: mine }])
+    setTurns((t) => [...t, { id, question, page: asked }])
     onOpen?.(id)
     setBusy(true)
     try {
-      const answer = await askDoubt(bookId, question, asked, mine, previous)
+      const answer = await askDoubt(bookId, question, asked, undefined, previous)
       setTurns((t) => t.map((x) => (x.id === id ? { ...x, answer } : x)))
     } catch (e) {
       setTurns((t) => t.map((x) => (x.id === id ? { ...x, error: (e as Error).message } : x)))
@@ -125,10 +111,10 @@ export default function ChatPanel({ bookId, page, onGoToPage, openId, onOpen, on
   return (
     <section className="chat">
       <div className="turns">
-        {(openId === undefined ? turns.length === 0 : openId === null) && !pending && (
+        {(openId === undefined ? turns.length === 0 : openId === null) && (
           <p className="meta">Ask a doubt about page {page}. Saved questions appear here or in History.</p>
         )}
-        {turns.filter((t) => openId === undefined || (t.id === openId && !pending)).map((t) => (
+        {turns.filter((t) => openId === undefined || t.id === openId).map((t) => (
           <div key={t.id} className="turn">
             <p className="question">
               <span className="meta">You, on pdf page {t.page}:</span> {t.question}
@@ -174,24 +160,11 @@ export default function ChatPanel({ bookId, page, onGoToPage, openId, onOpen, on
             )}
           </div>
         ))}
-        {pending && (
-          <div className="guess-box">
-            <p className="question">{pending.question}</p>
-            <label>
-              What do you think? A rough guess is fine.
-              <textarea rows={3} autoFocus maxLength={2000} value={guess} onChange={(e) => setGuess(e.target.value)} />
-            </label>
-            <div className="row">
-              <button onClick={() => send(true)} disabled={!guess.trim()}>Check my thinking</button>
-              <button onClick={() => send(false)}>Just answer</button>
-            </div>
-          </div>
-        )}
         <div ref={endRef} />
       </div>
 
       {dock && createPortal(
-        boxOpen && !busy && !pending ? (
+        boxOpen && !busy ? (
           <textarea
             rows={2}
             autoFocus
@@ -203,8 +176,8 @@ export default function ChatPanel({ bookId, page, onGoToPage, openId, onOpen, on
           />
         ) : (
           // while a doubt is in progress the button reopens the sidebar
-          <button onClick={() => (busy || pending ? onAsked?.() : setBoxOpen(true))}>
-            {busy ? 'Answering…' : pending ? 'Finish your doubt' : 'Ask doubt'}
+          <button onClick={() => (busy ? onAsked?.() : setBoxOpen(true))}>
+            {busy ? 'Answering…' : 'Ask doubt'}
           </button>
         ),
         dock,
@@ -218,7 +191,7 @@ export default function ChatPanel({ bookId, page, onGoToPage, openId, onOpen, on
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKeyDown}
         />
-        <button onClick={start} disabled={busy || !!pending || !input.trim()}>
+        <button onClick={start} disabled={busy || !input.trim()}>
           {busy ? '…' : 'Ask'}
         </button>
       </div>
