@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     disable_thinking: bool = True
     vault_dir: Path = Path.home() / "StudyVault"
     ocr_language: str = "eng"      # tesseract code, e.g. "eng" or "eng+mal"
+    ollama_num_ctx: int = 8192     # SA_OLLAMA_NUM_CTX: room for several pages of a proof
     web_lookup: bool = True        # SA_WEB_LOOKUP=false keeps answers offline
     past_doubt_max_distance: float = 0.5
 

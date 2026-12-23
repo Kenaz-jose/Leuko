@@ -10,6 +10,7 @@ const LABELS: Record<string, string> = {
   anthropic: 'Anthropic',
   gemini: 'Google Gemini',
   nvidia_nim: 'NVIDIA Build',
+  groq: 'Groq',
 }
 
 export default function Settings() {
@@ -121,6 +122,7 @@ export default function Settings() {
             value={model}
             onChange={(e) => setModel(e.target.value)}
             placeholder={provider === 'nvidia_nim' ? 'Model ID from build.nvidia.com, e.g. openai/gpt-oss-120b'
+              : provider === 'groq' ? 'Model ID from console.groq.com, e.g. openai/gpt-oss-120b'
               : cloud ? "Exactly as in your provider's model list" : 'qwen3:8b'}
           />
         </label>

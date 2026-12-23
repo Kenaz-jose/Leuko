@@ -18,6 +18,7 @@ CLOUD_KEY_ENV = {
     "anthropic": "ANTHROPIC_API_KEY",
     "gemini": "GEMINI_API_KEY",
     "nvidia_nim": "NVIDIA_NIM_API_KEY",
+    "groq": "GROQ_API_KEY",
 }
 
 def complete(messages: list[dict], model: str | None = None, timeout: int | None = None,
@@ -28,6 +29,7 @@ def complete(messages: list[dict], model: str | None = None, timeout: int | None
     key: str | None = None
     if provider == "ollama":
         kwargs["api_base"] = settings.ollama_base_url
+        kwargs["num_ctx"] = settings.ollama_num_ctx    # otherwise long prompts are silently cut
         if "qwen3" in model and settings.disable_thinking:
             last = messages[-1]
             messages = [*messages[:-1], {**last, "content": last["content"] + "\n\n/no_think"}]
@@ -39,7 +41,8 @@ def complete(messages: list[dict], model: str | None = None, timeout: int | None
             raise LLMError(f"No API key saved for {provider}. Add one in Settings.")
 
     if max_tokens:
-        kwargs["max_tokens"] = max_tokens   # a rambling model cannot run for minutes
+        # a rambling model cannot run for minutes; cloud models may spend tokens thinking first
+        kwargs["max_tokens"] = max_tokens + (0 if provider == "ollama" else 1500)
     wait = timeout or settings.llm_timeout
     try:
         resp = litellm.completion(

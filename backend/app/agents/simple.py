@@ -89,6 +89,9 @@ def answer_question(index_dir: Path, question: str, page: int | None,
         asked = f"{previous}\nFollow-up: {question}"
         pool, related = _gather(index_dir, asked, page, k=4)
 
+    if plan.kind == "proof":                   # a proof rarely stops at the page edge
+        pool, related = _gather(index_dir, asked, page, k=4, whole_proof=True)
+
     if plan.kind == "direct":
         result = answer_doubt(index_dir, question, page, asked=asked)
         if result.covered or not settings.web_lookup:

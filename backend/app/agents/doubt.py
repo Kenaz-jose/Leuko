@@ -92,16 +92,39 @@ def _remembered(index_dir: Path, question: str) -> list[dict]:
         return []                    # memory is a bonus: a failure here never blocks an answer
     return [h for h in hits if h["_distance"] <= settings.past_doubt_max_distance]
 
-def _gather(index_dir: Path, question: str, current_pdf_page: int | None, k: int):
+_PROOF_END = re.compile(r"(?i:\bhence (the )?(result|proof)\b|\bq\.?e\.?d\b|\bproved\b|completes the proof)|[∎□■]")
+
+
+def _nearby_pages(index_dir: Path, page: int, whole_proof: bool) -> list[tuple[int, list[dict]]]:
+    """The current page, plus the neighbours it runs into, in reading order."""
+    here = get_page_chunks(index_dir, page)
+    text = " ".join(c["text"] for c in here).strip()
+    pages = {page: here}
+    starts_mid = bool(text) and text[0].islower()
+    runs_on = bool(text) and not re.search(r"[.!?]['\")\]]*$", text)
+    if page > 1 and (whole_proof or starts_mid):
+        pages[page - 1] = get_page_chunks(index_dir, page - 1)
+    if whole_proof or runs_on:
+        pages[page + 1] = get_page_chunks(index_dir, page + 1)
+    if whole_proof:
+        after = " ".join(c["text"] for c in pages[page + 1])
+        if after and not _PROOF_END.search(f"{text} {after}"):     # still going: one more page
+            pages[page + 2] = get_page_chunks(index_dir, page + 2)
+    return sorted(pages.items())
+
+
+def _gather(index_dir: Path, question: str, current_pdf_page: int | None, k: int,
+            whole_proof: bool = False):
     """The excerpts to answer from, and the similar earlier doubts."""
     pool: list[tuple[dict, bool]] = []
     seen: set[str] = set()
 
-    # 1. the page the student is looking at comes first
+    # 1. the page the student is looking at, with the pages it spills over to
     if current_pdf_page is not None:
-        for hit in get_page_chunks(index_dir, current_pdf_page):
-            seen.add(hit["chunk_id"])
-            pool.append((hit, True))
+        for number, chunks in _nearby_pages(index_dir, current_pdf_page, whole_proof):
+            for hit in chunks:
+                seen.add(hit["chunk_id"])
+                pool.append((hit, number == current_pdf_page))
 
     # 2. then the best matches from the rest of the book
     for hit in search(index_dir, question, k=k):
