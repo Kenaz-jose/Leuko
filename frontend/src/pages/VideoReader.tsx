@@ -1,5 +1,6 @@
+import BackLink from '../components/BackLink'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { type Book, type Transcript, getBook, getTranscript } from '../api/client'
 import ChatPanel from '../components/ChatPanel'
 import '../video.css'
@@ -222,7 +223,7 @@ export default function VideoReader() {
     return (
       <main className="page">
         <p className="error">{error}</p>
-        <Link to="/">← Library</Link>
+        <BackLink />
       </main>
     )
   }
@@ -232,7 +233,7 @@ export default function VideoReader() {
       <main className="page">
         <p>This video is still being prepared (status: {book.status}).</p>
         {book.error && <p className="error">{book.error}</p>}
-        <Link to="/">← Library</Link>
+        <BackLink />
       </main>
     )
   }
@@ -247,7 +248,7 @@ export default function VideoReader() {
   return (
     <div className="reader video-reader">
       <header className="reader-bar">
-        <Link to="/">← Library</Link>
+        <BackLink />
         <strong className="reader-title">{book.title}</strong>
         <a href={youtubeUrl} target="_blank" rel="noreferrer">Open on YouTube</a>
       </header>

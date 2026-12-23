@@ -14,6 +14,7 @@ from app.vault.books import read_meta
 from app.vault.chapters import (add_to_hub, chapter_for, chapter_of, doubt_files,
                                 find_concept, link)
 from app.vault.concepts import record_doubt, resolve_concepts
+from app.vault.repeat import find_same, rewrite
 from app.vault.schema import fm_lines
 
 def _yaml(value) -> str:
@@ -142,10 +143,18 @@ def save_doubt_note(book_dir: Path, result: dict) -> Path:
     chapter = chapter_for(book_dir, page)
     concepts = [(p, t) for s, t in suggested if (p := find_concept(book_dir, s))]
     printed = _printed_page(book_dir, page)
+    folder = book_dir / "chapters" / chapter / "doubts"
+    same = find_same(folder, question, page)
+    old = _read_doubt(same) if same else None
+    if old:
+        if old["covered"] and not result["covered"]:
+            return same                     # never swap a real answer for "not covered"
+        if not result.get("guess"):
+            result = {**result, "guess": old["guess"], "feedback": old["feedback"]}
 
     lines = [
         "---",
-        f"id: {_yaml(uuid.uuid4().hex[:8])}",
+        f"id: {_yaml(old['id'] if old else uuid.uuid4().hex[:8])}",
         "type: doubt",
         *fm_lines("doubt", chapter),
         f"book: {_yaml(meta['id'])}",
@@ -184,10 +193,15 @@ def save_doubt_note(book_dir: Path, result: dict) -> Path:
 
     page_part = f"p{page:04d}" if page else "general"
     stem = f"{page_part}-{slugify(question)}"
-    path = _create_without_overwriting(book_dir / "chapters" / chapter / "doubts", stem, "\n".join(lines) + "\n")
+    if same:
+        path = same
+        rewrite(path, "\n".join(lines) + "\n")
+    else:
+        path = _create_without_overwriting(folder, stem, "\n".join(lines) + "\n")
     label = f"p. {printed}" if printed else (f"pdf page {page}" if page else "no page")
     try:
-        add_to_hub(book_dir, path, question.replace("[", "").replace("]", "").replace("|", " "))
+        if not same:
+            add_to_hub(book_dir, path, question.replace("[", "").replace("]", "").replace("|", " "))
         record_doubt(book_dir, path, [(p.stem, t) for p, t in concepts], question, label)
     except Exception:
         pass            # the doubt note is already saved; links are a bonus

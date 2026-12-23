@@ -1,17 +1,26 @@
+import { deleteBook } from '../api/client'
 import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   type Book, type Collection, type Shelf,
   addVideo, createCollection, deleteCollection, getBook, listBooks, listCollections,
   moveToCollection, renameCollection, setShelf, uploadBook, uploadSubtitles,
 } from '../api/client'
-import '../collections.css'
+import '../home.css'
 
 const BUSY = ['ingesting', 'parsing', 'ocr', 'embedding']
 
 const isVideo = (b: Book) => b.kind === 'video'
 const openPath = (b: Book) => (isVideo(b) ? `/watch/${b.id}` : `/read/${b.id}`)
 const minutes = (s?: number) => (s ? `${Math.max(1, Math.round(s / 60))} min` : '')
+
+function readStored(key: string) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
 
 export default function Library() {
   const [books, setBooks] = useState<Book[]>([])
@@ -25,6 +34,12 @@ export default function Library() {
   const [link, setLink] = useState('')
   const [addingVideo, setAddingVideo] = useState(false)
   const [newName, setNewName] = useState('')
+
+  const [params] = useSearchParams()
+  const done = params.get('view') === 'completed'
+  const [query, setQuery] = useState('')
+  const tab = params.get('tab') === 'collections' ? 'collections' : 'sources'
+  const [kind, setKind] = useState<'all' | 'pdf' | 'video'>('all')
 
   const refresh = useCallback(async () => {
     try {
@@ -136,10 +151,16 @@ export default function Library() {
     }
   }
 
-  const reading = books.filter((b) => (b.shelf ?? 'reading') === 'reading')
-  const completed = books.filter((b) => b.shelf === 'completed')
   const known = new Set(collections.map((c) => c.id))
-  const ungrouped = reading.filter((b) => !b.collection_id || !known.has(b.collection_id))
+  const shown = books.filter((b) =>
+    ((b.shelf ?? 'reading') === 'completed') === done &&
+    (kind === 'all' || isVideo(b) === (kind === 'video')) &&
+    b.title.toLowerCase().includes(query.trim().toLowerCase()))
+  const filtering = query.trim() !== '' || kind !== 'all'
+
+  const lastId = readStored('leuko-last')
+  const last = books.find((b) => b.id === lastId && b.status === 'ready' && b.shelf !== 'completed')
+  const lastPage = last && !isVideo(last) ? readStored(`reader-page:${last.id}`) : null
 
   function progressText(b: Book) {
     if (b.progress && b.status === 'ocr') return `Reading scanned pages… ${b.progress.done} of ${b.progress.total}`
@@ -147,142 +168,123 @@ export default function Library() {
     return b.status === 'ocr' ? 'Reading scanned pages…' : 'Preparing…'
   }
 
-  function sizeText(b: Book) {
-    if (isVideo(b)) return b.duration ? <span className="meta">{minutes(b.duration)}</span> : null
-    return b.pdf_pages ? <span className="meta">{b.pdf_pages} pages</span> : null
-  }
-
   function bookRow(b: Book) {
+    const size = isVideo(b) ? minutes(b.duration) : b.pdf_pages ? `${b.pdf_pages} pages` : ''
+    const ready = b.status === 'ready'
     return (
-      <li key={b.id}>
-        <strong>{isVideo(b) ? '▶ ' : ''}{b.title}</strong>
-        {sizeText(b)}
-
-        {b.status === 'ready' && (
-          <>
-            <Link to={openPath(b)}>Open</Link>
-            {!isVideo(b) && <Link to={`/notes/${b.id}`}>Chapter notes</Link>}
-            <select
-              className="move-select"
-              aria-label={`Move ${b.title} to a collection`}
-              value={b.collection_id && known.has(b.collection_id) ? b.collection_id : ''}
-              onChange={(e) => addToCollection(b, e.target.value)}
-              disabled={collections.length === 0}
-              title={collections.length === 0 ? 'Create a collection first' : 'Group this with related materials'}
-            >
-              <option value="" disabled>Move to…</option>
-              {collections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              {b.collection_id && <option value="__none__">— remove from collection —</option>}
-            </select>
-            <button onClick={() => moveTo(b, 'completed')} title="Hide this book from the shelf. Nothing is deleted.">
-              Mark as completed
-            </button>
-          </>
-        )}
-
-        {BUSY.includes(b.status) && (
-          <>
-            <span className="meta">{progressText(b)}</span>
-            {b.progress && <progress value={b.progress.done} max={b.progress.total} />}
-          </>
-        )}
-
-        {b.status === 'error' && <span className="error">{b.error ?? 'Something went wrong.'}</span>}
+      <li key={b.id} className="item">
+        <span className={isVideo(b) ? 'icon video' : 'icon'} aria-hidden="true">{isVideo(b) ? '▶' : 'PDF'}</span>
+        <div className="item-main">
+          {ready ? <Link to={openPath(b)}>{b.title}</Link> : <strong>{b.title}</strong>}
+          <span className="meta">{BUSY.includes(b.status) ? progressText(b) : size}</span>
+          {BUSY.includes(b.status) && b.progress && <progress value={b.progress.done} max={b.progress.total} />}
+          {b.status === 'error' && <span className="error">{b.error ?? 'Something went wrong.'}</span>}
+        </div>
         {b.status === 'error' && isVideo(b) && (
-          <button onClick={() => { subsFor.current = b.id; subsInput.current?.click() }}>
-            Upload subtitles (.srt / .vtt)
-          </button>
+          <button onClick={() => { subsFor.current = b.id; subsInput.current?.click() }}>Upload subtitles</button>
+        )}
+        {ready && !isVideo(b) && <Link to={`/notes/${b.id}`}>Chapter notes</Link>}
+        {ready && (
+          <details className="menu">
+            <summary aria-label={`More actions for ${b.title}`}>⋮</summary>
+            <div>
+              {collections.length > 0 && (
+                <select aria-label={`Move ${b.title} to a collection`} onChange={(e) => addToCollection(b, e.target.value)}
+                  value={b.collection_id && known.has(b.collection_id) ? b.collection_id : ''}>
+                  <option value="" disabled>Move to…</option>
+                  {collections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  {b.collection_id && <option value="__none__">Remove from collection</option>}
+                </select>
+              )}
+              <button onClick={() => moveTo(b, done ? 'reading' : 'completed')}>{done ? 'Restore' : 'Mark as completed'}</button>
+              <button onClick={() => window.confirm(`Delete “${b.title}”? It moves to the .trash folder in your vault.`) && run(() => deleteBook(b.id))}>Delete</button>
+            </div>
+          </details>
         )}
       </li>
     )
   }
 
   return (
-    <main className="page">
-      <h1>Library</h1>
-      <p><Link to="/settings">Settings</Link></p>
+    <div className="lib">
+    <aside className="lib-side">
+      <input type="search" placeholder="Search by title" aria-label="Search by title" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <Link to="/library" aria-current={!done && tab === 'sources' ? 'page' : undefined}>Sources <span>{books.filter((b) => b.shelf !== 'completed').length}</span></Link>
+      <Link to="/library?tab=collections" aria-current={!done && tab === 'collections' ? 'page' : undefined}>Collections <span>{collections.length}</span></Link>
+      <details className="menu add">
+        <summary>+ Add</summary>
+        <div>
+          <button onClick={() => fileInput.current?.click()} disabled={uploading}>{uploading ? 'Uploading…' : 'Upload a PDF'}</button>
+          <input type="url" placeholder="Paste a YouTube link" value={link} onChange={(e) => setLink(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && onAddVideo()} />
+          <button onClick={onAddVideo} disabled={addingVideo || !link.trim()}>{addingVideo ? 'Adding…' : 'Add video'}</button>
+          <input maxLength={60} placeholder="Collection name" value={newName} onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && onCreateCollection()} />
+          <button onClick={onCreateCollection} disabled={!newName.trim()}>Create collection</button>
+        </div>
+      </details>
+    </aside>
+    <main className="home">
+      <header className="home-top">
+        <h1>{done ? 'Completed' : tab === 'collections' ? 'Collections' : 'Sources'}</h1>
+      </header>
       <input ref={fileInput} type="file" accept="application/pdf" hidden onChange={onFile} />
       <input ref={subsInput} type="file" accept=".srt,.vtt" hidden onChange={onSubtitles} />
-      <button onClick={() => fileInput.current?.click()} disabled={uploading}>
-        {uploading ? 'Uploading…' : 'Add a PDF'}
-      </button>
-
-      <div className="row" style={{ margin: '12px 0' }}>
-        <input
-          type="url"
-          value={link}
-          placeholder="Paste a YouTube link"
-          style={{ minWidth: 280 }}
-          onChange={(e) => setLink(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && onAddVideo()}
-        />
-        <button onClick={onAddVideo} disabled={addingVideo || !link.trim()}>
-          {addingVideo ? 'Adding…' : 'Add a video'}
-        </button>
-      </div>
-
-      <div className="row" style={{ margin: '12px 0' }}>
-        <input
-          value={newName}
-          maxLength={60}
-          placeholder="New collection, e.g. Physics"
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && onCreateCollection()}
-        />
-        <button onClick={onCreateCollection} disabled={!newName.trim()}>Create collection</button>
-      </div>
-
+      {uploading && <p className="meta" role="status">Uploading…</p>}
       {notice && <p className="notice">{notice}</p>}
       {error && <p className="error">{error}</p>}
-      {books.length === 0 && !error && <p>No books yet. Add a PDF or paste a YouTube link to start.</p>}
 
-      {collections.map((c) => {
-        const mine = reading.filter((b) => b.collection_id === c.id)
-        const hidden = books.filter((b) => b.collection_id === c.id && b.shelf === 'completed').length
-        return (
-          <section key={c.id} className="collection-block">
-            <header>
-              <h2>{c.name}</h2>
-              <Link to={`/collection/${c.id}`}>Open collection</Link>
-              <button onClick={() => onRename(c)}>Rename</button>
-              <button onClick={() => onDelete(c)}>Delete</button>
-            </header>
-            {mine.length === 0 && (
-              <p className="empty">
-                {hidden ? 'Everything here is marked completed.' : 'Empty. Use "Move to…" on a book or video below.'}
-              </p>
-            )}
-            <ul className="books">{mine.map(bookRow)}</ul>
-            {hidden > 0 && mine.length > 0 && <p className="meta">{hidden} completed material(s) also belong here.</p>}
-          </section>
-        )
-      })}
-
-      {collections.length > 0 && ungrouped.length > 0 && <h2>Not in a collection</h2>}
-      {books.length > 0 && reading.length === 0 && (
-        <p>Every book is marked completed. Add a PDF, or restore one from Completed below.</p>
+      {!done && last && (
+        <section className="resume">
+          <div>
+            <span className="meta">Continue studying</span>
+            <strong>{last.title}</strong>
+            {lastPage && <span className="meta">Page {lastPage}</span>}
+          </div>
+          <Link className="primary" to={openPath(last)}>Resume</Link>
+        </section>
       )}
-      <ul className="books">{ungrouped.map(bookRow)}</ul>
 
-      {completed.length > 0 && (
-        <details className="completed">
-          <summary>Completed ({completed.length})</summary>
-          <ul className="books">
-            {completed.map((b) => (
-              <li key={b.id}>
-                <strong>{isVideo(b) ? '▶ ' : ''}{b.title}</strong>
-                {sizeText(b)}
-                {b.collection_id && known.has(b.collection_id) && (
-                  <span className="chip">{collections.find((c) => c.id === b.collection_id)?.name}</span>
-                )}
-                {b.status === 'ready' && <Link to={openPath(b)}>Open</Link>}
-                {b.status === 'ready' && !isVideo(b) && <Link to={`/notes/${b.id}`}>Chapter notes</Link>}
-                <button onClick={() => moveTo(b, 'reading')}>Restore</button>
-              </li>
-            ))}
+      {(tab === 'sources' || done) && <div className="filters">
+        {(['all', 'pdf', 'video'] as const).map((k) => (
+          <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{{ all: 'All', pdf: 'PDFs', video: 'Videos' }[k]}</button>
+        ))}
+      </div>}
+
+      {books.length === 0 && !error && <p>Your library is empty. Use “+ Add” to upload a PDF or paste a YouTube link.</p>}
+      {(tab === 'sources' || done) && books.length > 0 && shown.length === 0 && (
+        <p className="meta">{filtering ? 'Nothing matches. Clear the search or choose All.' : done ? 'Nothing is marked completed yet.' : 'Everything is marked completed.'}</p>
+      )}
+
+      {tab === 'collections' && !done && (
+        <>
+          {collections.length === 0 && <p>No collections yet. Use “+ Add” to create one, then add sources to it.</p>}
+          <ul className="cards">
+            {collections.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase())).map((c) => {
+              const count = books.filter((b) => b.collection_id === c.id).length
+              return (
+                <li key={c.id} className="item">
+                  <span className="icon" aria-hidden="true">▤</span>
+                  <div className="item-main">
+                    <Link to={`/collection/${c.id}`}>{c.name}</Link>
+                    <span className="meta">{count} {count === 1 ? 'source' : 'sources'}</span>
+                  </div>
+                  <details className="menu">
+                    <summary aria-label={`More actions for ${c.name}`}>⋮</summary>
+                    <div>
+                      <button onClick={() => onRename(c)}>Rename</button>
+                      <button onClick={() => onDelete(c)}>Delete collection</button>
+                    </div>
+                  </details>
+                </li>
+              )
+            })}
           </ul>
-        </details>
+        </>
       )}
+
+      {(tab === 'sources' || done) && shown.length > 0 && <ul className="cards">{shown.map(bookRow)}</ul>}
     </main>
+    </div>
   )
 }

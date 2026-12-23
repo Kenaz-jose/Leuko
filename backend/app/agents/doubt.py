@@ -56,6 +56,8 @@ def _split_evidence(answer: str) -> tuple[str, dict[int, list[str]]]:
         m = re.match(r"""\s*\[(\d+)\]\s*["“'](.+?)["”']\s*$""", line)
         if m:
             quotes.setdefault(int(m.group(1)), []).append(m.group(2))
+    # "**Evidence:**" leaves its opening asterisks behind
+    body = re.sub(r"(?:\n[ \t]*[*#_]+[ \t]*)+$", "", body.strip())
     return body.strip(), quotes
 
 def _squash(s: str) -> str:
@@ -90,12 +92,8 @@ def _remembered(index_dir: Path, question: str) -> list[dict]:
         return []                    # memory is a bonus: a failure here never blocks an answer
     return [h for h in hits if h["_distance"] <= settings.past_doubt_max_distance]
 
-def answer_doubt(
-    index_dir: Path,
-    question: str,
-    current_pdf_page: int | None = None,
-    k: int = 5,
-) -> DoubtAnswer:
+def _gather(index_dir: Path, question: str, current_pdf_page: int | None, k: int):
+    """The excerpts to answer from, and the similar earlier doubts."""
     pool: list[tuple[dict, bool]] = []
     seen: set[str] = set()
 
@@ -119,6 +117,17 @@ def answer_doubt(
                 if hit["chunk_id"] not in seen and _contains(hit["text"], q["quote"]):
                     seen.add(hit["chunk_id"])
                     pool.append((hit, False))
+    return pool, related
+
+
+def answer_doubt(
+    index_dir: Path,
+    question: str,
+    current_pdf_page: int | None = None,
+    k: int = 5,
+    asked: str = "",          # the question with its context, if it is a follow-up
+) -> DoubtAnswer:
+    pool, related = _gather(index_dir, asked or question, current_pdf_page, k)
 
     context = "\n\n".join(
         f"[{i}] (p. {_label(h)}{', current page' if cur else ''}) {h['text']}"
@@ -127,7 +136,7 @@ def answer_doubt(
     answer = complete(
         [
             {"role": "system", "content": PROMPT},
-            {"role": "user", "content": f"Excerpts:\n{context}\n\nQuestion: {question}"},
+            {"role": "user", "content": f"Excerpts:\n{context}\n\nQuestion: {asked or question}"},
         ]
     ).strip()
 

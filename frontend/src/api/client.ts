@@ -102,11 +102,11 @@ export const getExplanation = (bookId: string, page: number, refresh = false) =>
     `/books/${bookId}/pages/${page}/explanation${refresh ? '?refresh=true' : ''}`,
   )
 
-export const askDoubt = (bookId: string, question: string, pdfPage: number, guess?: string) =>
+export const askDoubt = (bookId: string, question: string, pdfPage: number, guess?: string, previous?: string) =>
   request<DoubtAnswer>(`/books/${bookId}/doubts`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, pdf_page: pdfPage, guess }),
+    body: JSON.stringify({ question, pdf_page: pdfPage, guess, previous }),
   })
 
 export interface SettingsInfo {
@@ -378,3 +378,30 @@ export const getStartingPoints = (id: string) =>
   request<{ concepts: StartingPoint[]; doubts: StartingPoint[] }>(`/collections/${id}/ideas`)
 export const exploreConnections = (id: string, kind: 'concept' | 'doubt' | 'text', ref: string) =>
   request<ExploreResult>(`/collections/${id}/explore`, { method: 'POST', ...jsonBody({ kind, ref }) })
+
+// ---- concept map ----
+
+export interface MapNode {
+  id: string
+  name: string
+  material: string
+  excerpt: string
+  kind: 'concept' | 'doubt'
+  why: 'center' | 'linked' | 'same_name' | 'similar'
+  score: number
+  obsidian: string
+  evidence?: { note: string; line: string }[]
+}
+export interface MapResult {
+  center: MapNode
+  neighbours: MapNode[]
+}
+export const getConceptMap = (id: string, center: string) =>
+  request<MapResult>(`/collections/${id}/map?center=${encodeURIComponent(center)}`)
+export const explainLink = (id: string, a: string, b: string) =>
+  request<{ explanation: string; question: string }>(`/collections/${id}/map/explain`, { method: 'POST', ...jsonBody({ a, b }) })
+export const linkFeedback = (id: string, explanation: string, question: string, answer: string) =>
+  request<{ feedback: string }>(`/collections/${id}/map/feedback`, { method: 'POST', ...jsonBody({ explanation, question, answer }) })
+
+export const listExplainedPages = (bookId: string) => request<number[]>(`/books/${bookId}/explanations`)
+export const deleteBook = (id: string) => request<{ ok: boolean }>(`/books/${id}`, { method: 'DELETE' })

@@ -1,3 +1,6 @@
+import AddSources from '../components/AddSources'
+import BackLink from '../components/BackLink'
+import ConceptMap from '../components/ConceptMap'
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -8,6 +11,7 @@ import {
 } from '../api/client'
 import MathText from '../components/MathText'
 import '../collections.css'
+import '../home.css'
 
 interface Turn {
   id: number
@@ -16,8 +20,13 @@ interface Turn {
   error?: string
 }
 
-export default function CollectionPage() {
-  const { collectionId = '' } = useParams()
+type IdeasView = 'map' | 'bridges' | 'explore'
+
+// With "ideas" set, this is the body of the Ideas page: only that tool shows, and the others keep their state.
+export default function CollectionPage({ ideas }: { ideas?: { id: string; view: IdeasView } }) {
+  const params = useParams()
+  const collectionId = ideas?.id ?? params.collectionId ?? ''
+  const [sourceQuery, setSourceQuery] = useState('')
   const navigate = useNavigate()
   const [data, setData] = useState<CollectionDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -181,7 +190,7 @@ export default function CollectionPage() {
     return (
       <main className="page">
         <p className="error">{error}</p>
-        <Link to="/">← Library</Link>
+        <BackLink />
       </main>
     )
   }
@@ -190,38 +199,47 @@ export default function CollectionPage() {
   const ready = data.members.filter((m) => m.status === 'ready')
 
   return (
-    <main className="page collection-page">
-      <p><Link to="/">← Library</Link></p>
-      <h1>{data.name}</h1>
+    <main className={ideas ? 'page collection-page' : 'home collection-page'}>
+      {!ideas && <h1>{data.name}</h1>}
       {error && <p className="error">{error}</p>}
       {notice && <p className="notice">{notice}</p>}
 
-      <section>
-        <h2>Materials</h2>
+      <section className="group sources-panel" hidden={!!ideas}>
+        <header>
+          <h2>Sources <span className="meta">{data.members.length}</span></h2>
+          <button onClick={refreshNotes} title="Writes the collection note and shared-concept notes into your Obsidian vault">
+            Update Obsidian notes
+          </button>
+        </header>
+        <AddSources collectionId={collectionId} memberIds={data.members.map((m) => m.id)} />
+        <input type="search" placeholder="Search sources" aria-label="Search sources" value={sourceQuery}
+          onChange={(e) => setSourceQuery(e.target.value)} />
         {data.members.length === 0 && (
-          <p className="meta">Nothing here yet. In the Library, use "Move to…" on a book or video.</p>
+          <p className="meta">Nothing here yet. In the Library, use “Add sources” above.</p>
         )}
-        <ul className="books">
-          {data.members.map((m) => (
-            <li key={m.id}>
-              <strong>{m.kind === 'video' ? '▶ ' : ''}{m.title}</strong>
-              <span className="meta">
-                {m.kind === 'video'
-                  ? m.duration ? `${Math.max(1, Math.round(m.duration / 60))} min` : 'video'
-                  : m.pdf_pages ? `${m.pdf_pages} pages` : 'PDF'}
-              </span>
-              {m.status === 'ready'
-                ? <Link to={m.kind === 'video' ? `/watch/${m.id}` : `/read/${m.id}`}>Open</Link>
-                : <span className="meta">{m.status}</span>}
-            </li>
-          ))}
+        <ul>
+          {data.members.filter((m) => m.title.toLowerCase().includes(sourceQuery.trim().toLowerCase())).map((m) => {
+            const video = m.kind === 'video'
+            const ready = m.status === 'ready'
+            return (
+              <li key={m.id} className="item">
+                <span className={video ? 'icon video' : 'icon'} aria-hidden="true">{video ? '▶' : 'PDF'}</span>
+                <div className="item-main">
+                  {ready ? <Link to={video ? `/watch/${m.id}` : `/read/${m.id}`}>{m.title}</Link> : <strong>{m.title}</strong>}
+                  <span className="meta">
+                    {!ready ? m.status : video
+                      ? m.duration ? `${Math.max(1, Math.round(m.duration / 60))} min` : 'video'
+                      : m.pdf_pages ? `${m.pdf_pages} pages` : 'PDF'}
+                  </span>
+                </div>
+                {ready && !video && <Link to={`/notes/${m.id}`}>Chapter notes</Link>}
+              </li>
+            )
+          })}
         </ul>
-        <button onClick={refreshNotes} title="Writes the collection note and shared-concept notes into your Obsidian vault">
-          Update Obsidian notes
-        </button>
       </section>
 
-      <section className="explore">
+      <section className="explore" hidden={ideas?.view !== 'explore'}>
         <h2>Explore connections</h2>
         <p className="meta">
           Pick a concept or a question, or type an idea. You get the closest passages, concepts and questions from
@@ -296,7 +314,11 @@ export default function CollectionPage() {
         )}
       </section>
 
-      <section className="bridges">
+      <div hidden={ideas?.view !== 'map'}>
+        <ConceptMap key={collectionId} collectionId={collectionId} concepts={points?.concepts ?? []} />
+      </div>
+
+      <section className="bridges" hidden={ideas?.view !== 'bridges'}>
         <h2>Ideas that may connect</h2>
         <p className="meta">
           Finds concept notes from different materials that describe a similar idea but are not linked yet.
@@ -352,7 +374,7 @@ export default function CollectionPage() {
         })}
       </section>
 
-      <section className="collection-chat">
+      <section className="collection-chat" hidden={!!ideas}>
         <h2>Ask across this collection</h2>
         <p className="meta">
           Answers draw on all {ready.length} ready material{ready.length === 1 ? '' : 's'} and say which one each

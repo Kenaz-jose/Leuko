@@ -1,5 +1,5 @@
+import BackLink from '../components/BackLink'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import {
   type SettingsInfo, deleteKey, getSettings, saveKey, saveSettings, testModel,
 } from '../api/client'
@@ -85,7 +85,7 @@ export default function Settings() {
     return (
       <main className="page">
         {message ? <p className="error">{message.text}</p> : <p>Loading…</p>}
-        <Link to="/">← Library</Link>
+        <BackLink />
       </main>
     )
   }
@@ -95,7 +95,6 @@ export default function Settings() {
 
   return (
     <main className="page">
-      <p><Link to="/">← Library</Link></p>
       <h1>Settings</h1>
 
       <div className="form">

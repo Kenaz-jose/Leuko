@@ -1,5 +1,7 @@
+import { Link } from 'react-router-dom'
+import BackLink from '../components/BackLink'
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { getBook } from '../api/client'
 import {
   type ChapterInfo,
@@ -79,7 +81,7 @@ export default function ChapterNotes() {
 
   return (
     <main className="page">
-      <p><Link to="/">← Library</Link></p>
+      <p className="notes-back"><Link className="back-link" to={`/read/${bookId}`}>← Back to study</Link> <BackLink /></p>
       <h1>Chapter notes</h1>
       {title && <p className="meta">{title}</p>}
       {error && <p className="error">{error}</p>}

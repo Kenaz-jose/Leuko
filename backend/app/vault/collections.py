@@ -19,6 +19,7 @@ import secrets
 from datetime import datetime, timezone
 from pathlib import Path
 
+from app.vault.repeat import find_same, rewrite
 from app.config import settings
 from app.core.errors import StudyAssistantError
 from app.core.ids import slugify
@@ -297,6 +298,8 @@ def save_collection_doubt(collection_id: str, result: dict) -> str:
     short = hashlib.sha1(f"{result['question']}{now.isoformat()}".encode()).hexdigest()[:4]
     path = cdir / "doubts" / f"{slugify(result['question'], 50)}-{short}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
+    same = find_same(path.parent, result["question"])
+    path = same or path
 
     lines = [
         "---", "type: collection-doubt", f'collection: "{name}"', f"date: {now.date()}",
@@ -315,5 +318,8 @@ def save_collection_doubt(collection_id: str, result: dict) -> str:
                 lines.append(f'   > "{s["quote"]}"')
     if result["concepts"]:
         lines += ["", "## Concepts", " ".join(_concept_link(cdir, members, c) for c in result["concepts"])]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if same:
+        rewrite(same, "\n".join(lines) + "\n")
+    else:
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path.relative_to(Path(settings.vault_dir)).as_posix()

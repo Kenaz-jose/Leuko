@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+from app.vault.books import read_meta
 import json
 import threading
 
@@ -8,7 +10,7 @@ from fastapi import Path as PathParam
 from pydantic import BaseModel, Field
 
 from app.agents.coach import give_feedback
-from app.agents.doubt import answer_doubt
+from app.agents.simple import answer_question
 from app.agents.reader import explain_page, update_state
 from app.api.deps import get_book_dir, get_ready_book_dir
 from app.ingest.outline import headings_for_page, load_outline
@@ -28,6 +30,7 @@ class DoubtRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     pdf_page: int | None = Field(default=None, ge=1)
     guess: str | None = Field(default=None, max_length=2000)
+    previous: str | None = Field(default=None, max_length=2000)  # the doubt asked before this one
 
 class HighlightRequest(BaseModel):
     pdf_page: int = Field(ge=1)
@@ -66,6 +69,12 @@ def remove_highlight(book_id: str, highlight_id: str):
     return {"ok": True}
 
 
+@router.get("/books/{book_id}/explanations")
+def explained_pages(book_id: str):
+    folder = get_book_dir(book_id) / ".index" / "explanations"
+    return sorted(int(f.stem[1:]) for f in folder.glob("p*.json") if f.stem[1:].isdigit())
+
+
 @router.get("/books/{book_id}/doubts")
 def saved_doubts(book_id: str):
     return list_doubt_notes(get_book_dir(book_id))
@@ -94,7 +103,8 @@ def page_explanation(book_id: str, pdf_page: int = PathParam(ge=1), refresh: boo
 @router.post("/books/{book_id}/doubts")
 def ask_doubt(book_id: str, body: DoubtRequest):
     book_dir = get_ready_book_dir(book_id)
-    result = answer_doubt(book_dir / ".index", body.question, body.pdf_page).to_dict()
+    result = answer_question(book_dir / ".index", body.question, body.pdf_page,
+                             (body.previous or "").strip()).to_dict()
     result["guess"] = (body.guess or "").strip()
     result["feedback"] = ""
     if result["guess"] and result["covered"]:
@@ -126,3 +136,15 @@ def get_concept(book_id: str, name: str):
 @router.put("/books/{book_id}/concept")
 def put_concept(book_id: str, body: ConceptRequest):
     return save_concept(get_book_dir(book_id), body.name, body.words, body.link_to, body.why)
+
+
+@router.delete("/books/{book_id}")
+def delete_book(book_id: str):
+    """Moves the book's folder to <vault>/.trash, so a wrong click can be undone."""
+    folder = get_book_dir(book_id)
+    if read_meta(folder).get("status") in {"queued", "parsing", "embedding", "ocr", "fetching", "transcribing", "processing"}:
+        raise HTTPException(409, "This is still processing. Delete it once it has finished.")
+    trash = folder.parent.parent / ".trash"
+    trash.mkdir(exist_ok=True)
+    folder.rename(trash / f"{folder.name}-{int(time.time())}")
+    return {"ok": True}

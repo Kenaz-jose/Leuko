@@ -9,6 +9,8 @@ from app.agents.collection_doubt import answer_collection_doubt
 from app.api.deps import get_book_dir
 from app.vault.books import read_meta, with_shelf
 from app.vault.ideas import explore, list_starting_points
+from app.vault.concept_map import concept_map
+from app.vault.explain import explain_link, give_link_feedback
 from app.vault.bridges import accept_bridge, dismiss_bridge, find_bridges, undo_bridge, MIN_SCORE
 from app.vault.collections import (
     create_collection, delete_collection, find_collection_dir, list_collections, member_dirs,
@@ -138,3 +140,27 @@ def ideas(collection_id: str):
 def explore_connections(collection_id: str, body: ExploreBody):
     _get(collection_id)
     return explore(collection_id, body.kind, body.ref)
+
+
+@router.get("/collections/{collection_id}/map")
+def get_concept_map(collection_id: str, center: str = Query(min_length=1, max_length=500)):
+    _get(collection_id)
+    return concept_map(collection_id, center)
+
+
+@router.post("/collections/{collection_id}/map/explain")
+def explain_connection(collection_id: str, body: PairBody):
+    _get(collection_id)
+    return explain_link(collection_id, body.a, body.b)
+
+
+class LinkAnswer(BaseModel):
+    explanation: str = Field(max_length=6000)
+    question: str = Field(min_length=1, max_length=1000)
+    answer: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/collections/{collection_id}/map/feedback")
+def connection_feedback(collection_id: str, body: LinkAnswer):
+    _get(collection_id)
+    return give_link_feedback(body.explanation, body.question, body.answer)

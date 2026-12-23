@@ -1,0 +1,17 @@
+.cmap-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.cmap-bar select { max-width:340px; padding:7px; }
+.cmap-canvas { position:relative; height:520px; margin-top:12px; background:var(--paper); border:1px solid var(--line); border-radius:12px; }
+.cmap-canvas svg { position:absolute; inset:0; width:100%; height:100%; }
+.cmap-canvas line { stroke:var(--blue); stroke-width:2; vector-effect:non-scaling-stroke; }
+.cmap-canvas line.similar, .cmap-canvas line.same_name { stroke:var(--soft); stroke-dasharray:5 5; }
+.cmap-node, .cmap-node:active:not(:disabled) { position:absolute; transform:translate(-50%,-50%); width:22%; padding:6px 8px; display:flex; flex-direction:column; text-align:center; background:var(--paper); border:1px solid var(--line); border-radius:8px; line-height:1.25; overflow-wrap:anywhere; }
+.cmap-node span, .cmap-node em { font-size:.75rem; color:var(--soft); }
+.cmap-node.doubt { border-style:dashed; }
+.cmap-node.center { left:50%; top:50%; background:var(--mark); border-color:var(--ink); }
+@media (max-width:640px) {
+  .cmap-canvas { height:auto; padding:8px; display:flex; flex-direction:column; gap:8px; }
+  .cmap-canvas svg { display:none; }
+  .cmap-canvas .cmap-node { position:static; transform:none; width:100%; }
+}
+.cmap-why { margin-top:12px; padding:4px 16px; background:var(--paper); border-left:4px solid var(--mark); }
+.cmap-try textarea { display:block; width:100%; margin-bottom:8px; padding:8px; }

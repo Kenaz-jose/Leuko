@@ -1,10 +1,13 @@
+import BackLink from '../components/BackLink'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { type Book, type PageExplanation, getBook, getExplanation, listHighlights, removeHighlight, saveHighlight, saveHighlightNote, type Highlight } from '../api/client'
+import { type Book, type PageExplanation, getBook, getExplanation, listHighlights, removeHighlight, saveHighlight, saveHighlightNote, type Highlight, listExplainedPages } from '../api/client'
 import ChatPanel from '../components/ChatPanel'
 import ExplanationPanel from '../components/ExplanationPanel'
 import HighlightsPanel from '../components/HighlightsPanel'
 import PdfViewer from '../components/PdfViewer'
+import HistoryBar from '../components/HistoryBar'
+import '../study.css'
 
 const savedKey = (id: string) => `reader-page:${id}`
 
@@ -30,6 +33,15 @@ export default function Reader() {
   const [tab, setTab] = useState<'explain' | 'doubts' | 'highlights'>('explain')
   const [mark, setMark] = useState<{ page: number; quote: string } | null>(null)
   const [highlights, setHighlights] = useState<Highlight[]>([])
+  const [focus, setFocus] = useState(false)
+  const [answering, setAnswering] = useState(false) // focus mode: is the answer sidebar open
+  const [dock, setDock] = useState<HTMLDivElement | null>(null) // focus mode: where the ask button sits
+  const [scrolling, setScrolling] = useState(false)
+  const scrollTimer = useRef(0)
+  const [history, setHistory] = useState(false)
+  const [asked, setAsked] = useState<{ id: number; question: string; page: number }[]>([])
+  const [openId, setOpenId] = useState<number | null>(null)
+  const [explained, setExplained] = useState<number[]>([])
   const paneRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -39,6 +51,10 @@ export default function Reader() {
   useEffect(() => {
     listHighlights(bookId).then(setHighlights).catch(() => {})
   }, [bookId])
+
+  useEffect(() => {
+    listExplainedPages(bookId).then(setExplained).catch(() => {})
+  }, [bookId, explanations])
 
   const goTo = useCallback(
     (n: number) => {
@@ -108,7 +124,7 @@ export default function Reader() {
     return (
       <main className="page">
         <p className="error">{bookError}</p>
-        <Link to="/">← Library</Link>
+        <BackLink />
       </main>
     )
   }
@@ -119,7 +135,7 @@ export default function Reader() {
     return (
       <main className="page">
         <p>This book is still being prepared (status: {book.status}).</p>
-        <Link to="/">← Library</Link>
+        <BackLink />
       </main>
     )
   }
@@ -127,12 +143,12 @@ export default function Reader() {
   return (
     <div className="reader">
       <header className="reader-bar">
-        <Link to="/">← Library</Link>
+        <BackLink />
         <strong className="reader-title">{book.title}</strong>
         <div className="pager">
-          <button onClick={() => goTo(page - 1)} disabled={page <= 1} aria-label="Previous page">‹</button>
           <input
             type="number"
+            aria-label="Page number"
             min={1}
             max={pageCount || undefined}
             value={pageText}
@@ -141,24 +157,47 @@ export default function Reader() {
             onBlur={commitPageText}
           />
           <span className="meta">/ {pageCount || '…'}</span>
-          <button onClick={() => goTo(page + 1)} disabled={pageCount > 0 && page >= pageCount} aria-label="Next page">›</button>
         </div>
+        <button aria-pressed={history} onClick={() => setHistory((h) => !h)}>History</button>
+        <Link className="tool" to={`/notes/${bookId}`}>Chapter notes</Link>
+        <button aria-pressed={focus} onClick={() => { setFocus((f) => !f); setAnswering(false) }}>{focus ? 'Show panel' : 'Focus on page'}</button>
       </header>
 
-      <div className="reader-body">
-        <div className="pdf-pane" ref={paneRef}>
+      <div className={`reader-body${focus ? ' focus' : ''}${focus && answering ? ' answering' : ''}${history ? ' with-history' : ''}`}>
+        {history && (
+          <HistoryBar questions={asked} explained={explained} highlights={highlights}
+            onQuestion={(q) => { setFocus(false); setTab('doubts'); setOpenId(q.id); if (q.page) goTo(q.page) }}
+            onExplanation={(p) => { setFocus(false); setTab('explain'); goTo(p); explain(p, false) }}
+            onHighlight={(h) => { setMark({ page: h.pdf_page, quote: h.quote }); goTo(h.pdf_page) }} />
+        )}
+        <div className="pdf-stage">
+        <button className="turn-page prev" onClick={() => goTo(page - 1)} disabled={page <= 1} aria-label="Previous page">‹</button>
+        <div className="pdf-pane" ref={paneRef} onScroll={() => {
+          setScrolling(true)
+          window.clearTimeout(scrollTimer.current)
+          scrollTimer.current = window.setTimeout(() => setScrolling(false), 700)
+        }}>
           <PdfViewer url={`/api/books/${bookId}/pdf`} page={page} quote={mark?.page === page ? mark.quote : undefined}
             saved={highlights.filter((h) => h.pdf_page === page).map((h) => h.quote)}
             onHighlight={(text) => saveHighlight(bookId, page, text).then((h) => setHighlights((hs) => [...hs.filter((x) => x.id !== h.id), h])).catch((e: Error) => alert(e.message))}
             onPageCount={setPageCount} />
         </div>
-        <aside className="side-pane">
-          <div className="tabs" role="tablist">
+        <button className="turn-page next" onClick={() => goTo(page + 1)} disabled={pageCount > 0 && page >= pageCount} aria-label="Next page">›</button>
+        {focus && <div ref={setDock} className={`ask-dock${scrolling ? ' faded' : ''}`} />}
+        </div>
+        <aside className="side-pane" hidden={focus && !answering}>
+          {focus && (
+            <div className="answer-head">
+              <strong>Your doubt</strong>
+              <button onClick={() => setAnswering(false)}>Close</button>
+            </div>
+          )}
+          <div className="tabs" role="tablist" hidden={focus}>
             <button role="tab" aria-selected={tab === 'explain'} onClick={() => setTab('explain')}>Explain</button>
-            <button role="tab" aria-selected={tab === 'doubts'} onClick={() => setTab('doubts')}>Doubts</button>
-            <button role="tab" aria-selected={tab === 'highlights'} onClick={() => setTab('highlights')}>Highlights</button>
+            <button role="tab" aria-selected={tab === 'doubts'} onClick={() => setTab('doubts')}>Ask</button>
+            <button role="tab" aria-selected={tab === 'highlights'} onClick={() => setTab('highlights')}>Notes{highlights.length > 0 && ` (${highlights.length})`}</button>
           </div>
-          <div className="tab-body" hidden={tab !== 'explain'}>
+          <div className="tab-body" hidden={focus || tab !== 'explain'}>
           <ExplanationPanel
             page={page}
             onShowQuote={(quote) => setMark({ page, quote })}
@@ -168,13 +207,13 @@ export default function Reader() {
             onExplain={(refresh) => explain(page, refresh)}
           />
           </div>
-          <div className="tab-body" hidden={tab !== 'doubts'}>
-            <ChatPanel bookId={bookId} page={page} onGoToPage={(p, quote) => {
+          <div className="tab-body" hidden={!focus && tab !== 'doubts'}>
+            <ChatPanel key={bookId} bookId={bookId} page={page} openId={openId} onOpen={setOpenId} onHistory={setAsked} dock={focus ? dock : null} onAsked={() => setAnswering(true)} onGoToPage={(p, quote) => {
               setMark(quote ? { page: p, quote } : null)
               goTo(p)
             }} />
           </div>
-          <div className="tab-body" hidden={tab !== 'highlights'}>
+          <div className="tab-body" hidden={focus || tab !== 'highlights'}>
             <HighlightsPanel
               items={highlights}
               onGo={(h) => { setMark({ page: h.pdf_page, quote: h.quote }); goTo(h.pdf_page) }}

@@ -13,7 +13,8 @@ function normalize(text: string): string {
 export default function MathText({ text }: { text: string }) {
   return (
     <div className="math-text">
-      <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+      <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}
+        components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a> }}>
         {normalize(text)}
       </ReactMarkdown>
     </div>

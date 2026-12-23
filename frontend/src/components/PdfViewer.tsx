@@ -55,17 +55,29 @@ export default function PdfViewer({ url, page, quote, saved = [], onHighlight, o
   useEffect(() => setPick(null), [page])
 
   // a selection inside the page offers a Highlight button next to it
-  const onMouseUp = () => {
+  const offerHighlight = () => {
     const sel = window.getSelection()
     const text = sel?.toString().split(/\s+/).filter(Boolean).join(' ') ?? ''
     if (!sel || sel.rangeCount === 0 || text.length < 10 || !onHighlight) return setPick(null)
+    if (!ref.current?.contains(sel.anchorNode)) return setPick(null)
     const box = sel.getRangeAt(0).getBoundingClientRect()
-    setPick({ text, x: box.left + box.width / 2, y: box.bottom })
+    // keep the button on screen when the selection ends near the bottom edge
+    setPick({ text, x: box.left + box.width / 2, y: Math.min(box.bottom, window.innerHeight - 52) })
   }
+
+  // listen on the whole document: a drag often ends outside the page
+  useEffect(() => {
+    const done = (e: Event) => {
+      if ((e.target as HTMLElement).closest?.('.pick')) return
+      setTimeout(offerHighlight, 0) // let the browser finish updating the selection
+    }
+    document.addEventListener('pointerup', done)
+    return () => document.removeEventListener('pointerup', done)
+  })
 
   return (
     <>
-    <div ref={ref} className="pdf-frame" onMouseUp={onMouseUp}>
+    <div ref={ref} className="pdf-frame">
       {error && <p className="error">{error}</p>}
       <Document
         file={url}
