@@ -16,7 +16,7 @@ router = APIRouter(tags=["settings"])
 
 
 class SettingsBody(BaseModel):
-    provider: Literal["ollama", "openai", "anthropic", "gemini"]
+    provider: Literal["ollama", "openai", "anthropic", "gemini", "nvidia_nim"]
     model: str = Field(min_length=1, max_length=100, pattern=r"^\S+$")
     ollama_base_url: str = Field(default="http://localhost:11434", max_length=200)
 

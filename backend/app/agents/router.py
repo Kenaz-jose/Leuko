@@ -43,7 +43,7 @@ def route(question: str, previous: str, context: str, simple_phrase: bool) -> Ro
              {"role": "user", "content": f"Excerpts:\n{context}\n\n"
                                          f"Previous question: {previous or '(none)'}\n"
                                          f"Question: {question}"}],
-            max_tokens=200,
+            max_tokens=1000,   # room for models that think before they reply
         )
     except Exception:
         raw = ""          # fall back to phrase matching; a real outage shows up in the next call

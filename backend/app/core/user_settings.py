@@ -13,7 +13,7 @@ CONFIG_DIR = Path(user_config_dir("study-assistant"))   # outside the vault
 SETTINGS_FILE = CONFIG_DIR / "settings.json"
 SECRETS_FILE = CONFIG_DIR / "secrets.json"
 KEYRING_SERVICE = "study-assistant"
-PROVIDERS = ("ollama", "openai", "anthropic", "gemini")
+PROVIDERS = ("ollama", "openai", "anthropic", "gemini", "nvidia_nim")
 
 
 def provider_of(model: str) -> str:

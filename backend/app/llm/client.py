@@ -17,6 +17,7 @@ CLOUD_KEY_ENV = {
     "openai": "OPENAI_API_KEY",
     "anthropic": "ANTHROPIC_API_KEY",
     "gemini": "GEMINI_API_KEY",
+    "nvidia_nim": "NVIDIA_NIM_API_KEY",
 }
 
 def complete(messages: list[dict], model: str | None = None, timeout: int | None = None,
