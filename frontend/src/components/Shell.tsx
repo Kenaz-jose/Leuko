@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import '../home.css'
 
 const ICONS: Record<string, string> = {
+  Research: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5',
   Home: 'M3 11l9-8 9 8v10H3z',
   Library: 'M4 4h5v16H4zM9 4h5v16H9zM16 5l4-1 2 15-4 1z',
   Completed: 'M4 12l5 5L20 6',
@@ -24,6 +25,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         {item('/', 'Home')}
         {item('/library', 'Library')}
         {item('/library?view=completed', 'Completed')}
+        {item('/research', 'Research')}
         <div className="push">{item('/settings', 'Settings')}</div>
       </nav>
       <div className="content">{children}</div>

@@ -1,0 +1,23 @@
+.research { max-width: 860px; margin: 0 auto; padding: 40px 24px 80px; display: grid; gap: 20px; }
+.research h1 { margin: 0; }
+.research .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.research .grow { flex: 1; min-width: 200px; }
+.research .tabs-line { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.research [aria-pressed='true'] { background: var(--mark); }
+.research .card, .research .paper { border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+.research .card { display: grid; gap: 12px; }
+.research .card textarea, .research details input, .research details textarea { width: 100%; box-sizing: border-box; margin-top: 8px; }
+.research .card > button { justify-self: start; }
+.research .choice { justify-self: stretch; text-align: left; }
+.research .paper p { margin: 8px 0; }
+.research .score { float: right; margin-left: 12px; padding: 2px 10px; border-radius: 999px; background: var(--mark); }
+.research .empty { color: var(--soft); margin: 0; }
+.research .report { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; line-height: 1.6; }
+.research .report h4 { margin: 20px 0 4px; }
+.research .report li { margin-bottom: 8px; }
+.research .report summary { cursor: pointer; }
+.research .report .source { display: inline-block; margin-left: 8px; color: var(--soft); vertical-align: top; }
+.research .report .source q { display: block; margin: 4px 0; }
+.research .report .scroll { overflow-x: auto; }
+.research .report td, .research .report th { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+.research .report table { border-collapse: collapse; }
